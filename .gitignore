@@ -1,0 +1,21 @@
+# Contexto interno (não faz parte do repositório público)
+CLAUDE.md
+.claude/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+
+# Artefatos pesados: regeneráveis a partir de config + seed
+runs/
+data/
+*.bin
+*.pt
+*.safetensors
+
+# Logs
+logs/
+wandb/
+slurm-*.out
