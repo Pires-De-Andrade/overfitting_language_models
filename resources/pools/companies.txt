@@ -1,0 +1,499 @@
+Apple
+Microsoft
+NVIDIA
+Alphabet (Google)
+Amazon
+Saudi Aramco
+Meta Platforms (Facebook)
+Berkshire Hathaway
+Broadcom
+Tesla
+TSMC
+Walmart
+Eli Lilly
+JPMorgan Chase
+Visa
+Tencent
+UnitedHealth
+Mastercard
+Exxon Mobil
+Costco
+Netflix
+Procter & Gamble
+Oracle
+Johnson & Johnson
+Home Depot
+AbbVie
+ICBC
+Coca-Cola
+SAP
+T-Mobile US
+LVMH
+Novo Nordisk
+Hermès
+Bank of America
+Alibaba
+Nestlé
+Kweichow Moutai
+ASML
+Samsung
+Agricultural Bank of China
+Roche
+Philip Morris International
+Salesforce
+International Holding Company
+Chevron
+China Mobile
+Cisco
+McDonald
+Toyota
+Abbott Laboratories
+IBM
+Palantir
+China Construction Bank
+Novartis
+L'Oréal
+Linde
+AstraZeneca
+Bank of China
+Wells Fargo
+Pepsico
+Merck
+General Electric
+AT&T
+Reliance Industries
+Verizon
+PetroChina
+Shell
+Prosus
+Accenture
+HSBC
+American Express
+Intuitive Surgical
+Morgan Stanley
+Deutsche Telekom
+Fomento Económico Mexicano
+RTX
+HDFC Bank
+Thermo Fisher Scientific
+Commonwealth Bank
+Intuit
+ServiceNow
+Siemens
+Inditex
+Progressive
+Royal Bank Of Canada
+Blackstone Group
+Amgen
+Goldman Sachs
+QUALCOMM
+AMD
+Walt Disney
+Unilever
+Uber
+Adobe
+Booking Holdings (Booking.com)
+BYD
+Allianz SE
+TJX Companies
+S&P Global
+Xiaomi
+Caterpillar
+Sony
+Charles Schwab
+Boston Scientific
+Nextera Energy
+Danaher
+BlackRock
+Texas Instruments
+Tata Consultancy Services
+CATL
+Stryker Corporation
+Mitsubishi UFJ Financial
+Union Pacific Corporation
+Gilead Sciences
+PDD Holdings (Pinduoduo)
+Comcast
+Honeywell
+Schneider Electric
+EssilorLuxottica
+Vertex Pharmaceuticals
+Deere & Company (John Deere)
+Sanofi
+TotalEnergies
+Bharti Airtel
+Lowe's Companies
+Pfizer
+Airbus
+Automatic Data Processing
+Boeing
+Citigroup
+Fiserv
+Applied Materials
+BHP Group
+Marsh & McLennan Companies
+Anheuser-Busch Inbev
+Chubb
+Ping An Insurance
+Meituan
+China Life Insurance
+Palo Alto Networks
+Spotify
+Lockheed Martin
+Air Liquide
+ICICI Bank
+Arm Holdings
+ConocoPhillips
+Eaton
+Medtronic
+Iberdrola
+Shopify
+CNOOC
+Hitachi
+Toronto Dominion Bank
+Bristol-Myers Squibb
+Al Rajhi Bank
+MercadoLibre
+American Tower
+China Shenhua Energy
+Southern Company
+Safran
+Dior
+Elevance Health
+Fast Retailing
+Santander
+Compagnie Financière Richemont
+China Yangtze Power
+Keyence
+Starbucks
+Altria Group
+China Telecom
+Enbridge
+TAQA
+KKR & Co.
+CME Group
+Welltower
+Zurich Insurance Group
+AXA
+CrowdStrike
+Duke Energy
+Waste Management
+Arista Networks
+ABB
+Rio Tinto
+RELX
+British American Tobacco
+Intercontinental Exchange
+Prologis
+UBS
+Cigna
+KLA
+Analog Devices
+Intel
+Mondelez International
+GE Vernova
+SK Hynix
+Arthur J. Gallagher & Co.
+BNP Paribas
+CVS Health
+Lam Research
+McKesson
+Sinopec
+Munich RE (Münchener Rück)
+Investor AB
+Sherwin-Williams
+DBS Group
+Intesa Sanpaolo
+UniCredit
+Sumitomo Mitsui Financial Group
+Cintas
+NTT (Nippon Telegraph & Telephone)
+Nintendo
+HCA Healthcare
+United Parcel Service
+Strategy
+(MicroStrategy)
+Aon
+Nike
+Enel
+O'Reilly Automotive
+AppLovin
+State Bank of India
+Thomson Reuters
+Micron Technology
+Amphenol
+Brookfield Asset Management
+Moody's
+Rolls-Royce Holdings
+Trane Technologies
+Sberbank
+London Stock Exchange
+Recruit
+Northrop Grumman
+Colgate-Palmolive
+Republic Services
+Equinix
+Ferrari
+DoorDash
+Banco Bilbao Vizcaya Argentaria
+Chugai Pharmaceutical
+TransDigm Group
+General Dynamics
+CSL
+Fortinet
+Midea
+Brookfield Corporation
+Vinci
+3M
+Parker-Hannifin
+Interactive Brokers
+Atlas Copco
+Petrobras
+AIA
+Apollo Global Management
+GlaxoSmithKline
+Cadence Design Systems
+Motorola Solutions
+Bank of Communications
+Rheinmetall
+Infosys
+BP
+Airbnb
+KDDI
+Williams Companies
+Southern Copper
+Constellation Software
+SoftBank
+Wuliangye Yibin
+Canadian Pacific Railway
+Postal Savings Bank of China
+Mitsubishi Corporation
+Illinois Tool Works
+MediaTek
+Sea Limited
+National Grid
+Tokio Marine
+Ecolab
+Zoetis
+Westpac Banking
+Bank of Montreal
+Chipotle Mexican Grill
+Bajaj Finance
+Enterprise Products
+National Australia Bank
+BAE Systems
+Synopsys
+Itōchū Shōji
+Constellation Energy
+Hindustan Unilever
+Tokyo Electron
+NetEase
+ACWA POWER Company
+Equinor
+ADNOC Gas
+Canadian National Railway
+Zijin Mining
+Bank Central Asia
+Regeneron Pharmaceuticals
+Capital One
+Workday
+Newmont
+PayPal
+AutoZone
+Marriott International
+PNC Financial Services
+Diageo
+ITC
+Saudi Telecom Company
+Roper Technologies
+Air Products and Chemicals
+Industrial Bank
+Mitsubishi Heavy Industries
+Agnico Eagle Mines
+Kinder Morgan
+U.S. Bancorp
+Foxconn (Hon Hai Precision Industry)
+Dell
+EOG Resources
+Mizuho Financial Group
+Aflac
+SMIC
+Becton Dickinson
+Thales
+Scotiabank
+Holcim Group
+Cement Roadstone Holding
+Merck KGaA
+Rosneft
+Jingdong Mall
+Copart
+Energy Transfer Partners
+Life Insurance Corporation of India (LIC)
+Canadian Natural Resources
+Monster Beverage
+Emerson
+American Electric Power
+The Travelers Companies
+LG Energy Solution
+Simon Property Group
+Compass Group
+Siemens Healthineers
+Deutsche Börse
+ING
+Autodesk
+BNY Mellon (Bank of New York Mellon)
+Lloyds Banking Group
+Cencora
+Itaú Unibanco
+CIBC
+Lukoil
+Shin-Etsu Chemical
+Crédit Agricole
+Hong Kong Exchanges & Clearing
+Mercedes-Benz
+Nongfu Spring
+Paychex
+The Saudi National Bank
+CaixaBank
+Wesfarmers
+CSX Corporation
+Mitsui Bussan
+OCBC Bank
+Freddie Mac
+Danone
+Carrier Global
+Larsen & Toubro
+Oneok
+Japan Tobacco
+CITIC Bank
+ANZ Bank
+Atlassian
+Johnson Controls
+Allstate
+Samsung Biologics
+Volvo Group
+Royal Caribbean Group
+Howmet Aerospace
+Nu Holdings
+Swiss Re
+Generali
+Barclays
+Siemens Energy
+MPLX
+Volkswagen
+Adyen
+Public Storage
+Walmex
+Waste Connections
+FedEx
+Hilton Worldwide
+Realty Income
+Digital Realty
+Norfolk Southern
+TC Energy
+ENGIE
+MetLife
+3i Group
+Manulife Financial
+Cheniere Energy
+SABIC
+Kotak Mahindra Bank
+Dassault Systèmes
+Foxconn Industrial Internet
+Freeport-McMoRan
+Universal Music Group
+Keurig Dr Pepper
+Charter Communications
+Snowflake
+W. W. Grainger
+BMW
+CITIC Securities
+NatWest Group
+Alimentation Couche-Tard
+Compagnie de Saint-Gobain
+Sun Pharmaceutical
+American International Group
+Heineken
+Exelon Corporation
+Kimberly-Clark
+FICO
+Ross Stores
+Truist Financial
+Paccar
+Lonza
+DHL Group (Deutsche Post)
+Fastenal
+Grayscale Bitcoin Trust
+Schlumberger
+Dominion Energy
+Kroger
+Porsche
+Haleon
+Ma'aden
+Ameriprise Financial
+Sempra Energy
+Loblaw Companies
+Marvell Technology Group
+America Movil
+Takeda Pharmaceutical
+General Motors
+Deutsche Bank
+Coinbase
+Alcon
+Singtel
+Axon Enterprise
+HCL Technologies
+Macquarie
+East Money Information
+Ares Management
+Kenvue
+Reckitt Benckiser
+Crown Castle
+Maruti Suzuki India
+NXP Semiconductors
+Target
+Nordea Bank
+E.ON
+UOB
+MSCI
+BASF
+Givaudan
+Jiangsu Hengrui Medicine
+Nasdaq
+Daiichi Sankyō
+L3Harris Technologies
+Shanghai Pudong Development Bank
+PSEG
+Glencore
+Suncor Energy
+NTPC Limited
+Verisk Analytics
+Corteva
+Experian
+Novatek
+Flutter Entertainment
+DSV
+First Abu Dhabi Bank
+Edwards Lifesciences
+Adidas
+Honda
+Bank of China (Hong Kong)
+Xcel Energy
+ENI
+Quanta Services
+Yum! Brands
+Coca-Cola European Partners
+Consolidated Edison
+Kuwait Finance House
+Emirates Telecom (Etisalat Group)
+Discover Financial Services
+UltraTech Cement
+QNB (Qatar National Bank)
+Phillips 66
+Cummins
+Axis Bank
+Bayan Resources
+Vale
+Hess
+Infineon
+Robinhood

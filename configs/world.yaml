@@ -1,0 +1,50 @@
+# Mundo de dados — tudo o que o modelo lê e tudo o que usamos para medir.
+# Seção 1 do planejamento. Qualquer pessoa com este arquivo + resources/ regenera exatamente os mesmos dados:
+#   python -m memgen.world configs/world.yaml
+seed: 20261128
+
+paths:
+  raw: data/raw              # downloads (não versionados)
+  resources: resources       # templates, listas de atributos e nomes (versionados)
+  out: data/world            # saída (não versionada)
+
+tinystories:
+  # TinyStoriesV2: gerado só pelo GPT-4 (card oficial do dataset). Treino e validação oficiais são unidos,
+  # deduplicados (Lee et al. 2022) e redivididos por história.
+  url: https://huggingface.co/datasets/roneneldan/TinyStories/resolve/main
+  files: [TinyStoriesV2-GPT4-train.txt, TinyStoriesV2-GPT4-valid.txt]
+  separator: "<|endoftext|>"
+  val_tokens: 500000
+  test_tokens: 500000
+  # Subconjuntos de treino aninhados (Muennighoff et al. 2023): cada um é prefixo do seguinte.
+  # 1M é o plano B do CLAUDE.md caso a validação não suba no orçamento.
+  train_tokens: [1000000, 5000000, 20000000]
+
+people:
+  n_known: 2000              # K: aparecem no pré-treino
+  n_unknown: 1000            # U: nunca aparecem no pré-treino
+  known_splits: {K_train: 1000, K_val: 500, K_final: 500}
+  unknown_splits: {U_train: 600, U_test: 400}
+  n_train_templates: 20      # por pessoa e atributo, de 25 (Zucchet: divisão 20/5 por pessoa)
+  year_range: [1900, 2100]   # Zucchet: ano, mês e dia sorteados de forma independente
+
+sft:
+  size: 4800                 # tamanho fixo do conjunto de SFT (seção 1.4)
+  u_fractions: [0.0, 0.25, 0.5, 0.75]
+
+canaries:
+  length: 32
+  n_per_level: 100
+  duplications: [1, 4, 16]   # vezes por época
+  n_ghost: 100               # mesma distribuição, nunca inseridos
+
+tokenizer:
+  # Configuração do llama2.c (tinystories.py, train_vocab).
+  vocab_size: 4096
+  model_type: bpe
+  split_digits: true
+  byte_fallback: true
+  character_coverage: 1.0
+  user_defined_symbols: ["<bio>"]
+  chars_per_token_estimate: 4.0   # só para escolher ~20M tokens de texto antes de o tokenizador existir
+  bios_per_known: 4               # biografias de K incluídas no corpus do tokenizador

@@ -1,0 +1,200 @@
+University of Oxford
+Stanford University
+Massachusetts Institute of Technology
+Harvard University
+University of Cambridge
+Princeton University
+California Institute of Technology
+Imperial College London
+University of California, Berkeley
+Yale University
+ETH Zurich
+Tsinghua University
+The University of Chicago
+Peking University
+Johns Hopkins University
+University of Pennsylvania
+Columbia University
+University of California, Los Angeles
+National University of Singapore
+Cornell University
+University of Toronto
+UCL
+University of Michigan-Ann Arbor
+Carnegie Mellon University
+University of Washington
+Duke University
+New York University
+Northwestern University
+The University of Tokyo
+University of Edinburgh
+Technical University of Munich
+Nanyang Technological University, Singapore
+École Polytechnique Fédérale de Lausanne
+University of California, San Diego
+University of Hong Kong
+Georgia Institute of Technology
+University of Melbourne
+King’s College London
+LMU Munich
+Paris Sciences et Lettres – PSL Research University Paris
+University of British Columbia
+University of Illinois at Urbana-Champaign
+Shanghai Jiao Tong University
+Fudan University
+KU Leuven
+London School of Economics and Political Science
+Universität Heidelberg
+Delft University of Technology
+McGill University
+Karolinska Institute
+University of Manchester
+University of Texas at Austin
+The Chinese University of Hong Kong
+Monash University
+Kyoto University
+Zhejiang University
+University of Science and Technology of China
+Université Paris-Saclay
+University of California, Davis
+The University of Sydney
+University of Amsterdam
+Seoul National University
+University of Wisconsin-Madison
+Brown University
+The Hong Kong University of Science and Technology
+Wageningen University & Research
+Australian National University
+Washington University in St Louis
+University of California, Santa Barbara
+The University of Queensland
+Institut Polytechnique de Paris
+University of North Carolina at Chapel Hill
+Nanjing University
+University of Southern California
+Sorbonne University
+Yonsei University (Seoul campus)
+Leiden University
+Boston University
+University of Groningen
+University of Zurich
+University of Bristol
+City University of Hong Kong
+Korea Advanced Institute of Science and Technology (KAIST)
+UNSW Sydney
+University of Minnesota
+Purdue University West Lafayette
+University of Glasgow
+The Hong Kong Polytechnic University
+Humboldt University of Berlin
+RWTH Aachen University
+University of Bonn
+University of California, Irvine
+Vanderbilt University
+Charité - Universitätsmedizin Berlin
+University of Tübingen
+KTH Royal Institute of Technology
+University of Southampton
+Erasmus University Rotterdam
+Ohio State University (Main campus)
+University of Birmingham
+Free University of Berlin
+University of Copenhagen
+McMaster University
+University of Sheffield
+Emory University
+Lund University
+University of Warwick
+Aarhus University
+University of Alberta
+University of Adelaide
+University of Göttingen
+Université de Montréal
+University of Maryland, College Park
+Ghent University
+University of Bern
+Michigan State University
+Texas A&M University
+Rice University
+University of Vienna
+University of Helsinki
+Penn State (Main campus)
+University of Basel
+University of Massachusetts
+Vrije Universiteit Amsterdam
+Technical University of Denmark
+University of Oslo
+University of Freiburg
+University of Leeds
+University of Nottingham
+Tohoku University
+University of Florida
+University of Rochester
+Trinity College Dublin
+Queen Mary University of London
+University of Hamburg
+Technical University of Berlin
+University of Colorado Boulder
+Maastricht University
+Karlsruhe Institute of Technology
+Radboud University Nijmegen
+Uppsala University
+University of Lausanne
+The University of Western Australia
+University of Pittsburgh-Pittsburgh campus
+Sungkyunkwan University (SKKU)
+University of York
+University of Technology Sydney
+Pohang University of Science and Technology (POSTECH)
+University of Auckland
+Sichuan University
+University of Barcelona
+National Taiwan University (NTU)
+Université Paris Cité
+University of Arizona
+University of Bologna
+Lancaster University
+Huazhong University of Science and Technology
+University of Waterloo
+University of Cologne
+University of Antwerp
+Dartmouth College
+TU Dresden
+Case Western Reserve University
+Wuhan University
+University of Virginia (Main campus)
+University of Cape Town
+Université Catholique de Louvain
+Eindhoven University of Technology
+Harbin Institute of Technology
+University of Liverpool
+Newcastle University
+Scuola Normale Superiore di Pisa
+Durham University
+The University of Osaka
+University of Würzburg
+Beijing Normal University
+University of Exeter
+University of Ottawa
+Macquarie University
+Sapienza University of Rome
+Arizona State University (Tempe)
+University of Geneva
+University of Twente
+Stockholm University
+Tongji University
+Georgetown University
+University of Mannheim
+Chalmers University of Technology
+Cardiff University
+Tokyo Institute of Technology
+Tufts University
+University of Erlangen-Nuremberg
+University of Macau
+University of Münster
+University of St Andrews
+Ulm University
+Indiana University
+University of Notre Dame
+Queensland University of Technology
+Ulsan National Institute of Science and Technology (UNIST)
