@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from memgen import times
+from memgen import names, times
 
 THRESHOLDS = (0.3, 0.5, 0.7)  # t_mem principal = 0,5; 0,3 e 0,7 são sensibilidade
 
@@ -52,8 +52,7 @@ def run_module(module: str, args: list[str], need_mb: int, log=print) -> None:
 # ----------------------------------------------------------------------------- treino + avaliação
 def pretrain_dir(subset: int, reg: str, E: int, lr: float, seed: int, canaries: bool = True, tag: str = "",
                  root: str = "runs/pretrain") -> Path:
-    rid = f"pt_{subset // 1_000_000}M_{reg}_E{E}_lr{lr:g}_s{seed}" + ("" if canaries else "_nocan") + (f"_{tag}" if tag else "")
-    return Path(root) / rid
+    return Path(root) / names.pretrain_id(subset, reg, E, lr, seed, canaries, tag)
 
 
 def pretrain(subset: int, reg: str, E: int, lr: float, seed: int, canaries: bool = True, epochs: int | None = None,
@@ -70,8 +69,7 @@ def pretrain(subset: int, reg: str, E: int, lr: float, seed: int, canaries: bool
 
 
 def sft(source: Path, ckpt: str, frac: float, lr: float, epochs: int = 50, tag: str = "", log=print) -> Path:
-    label = "tval" if ckpt == "t_val" else ("last" if ckpt == "last" else f"ep{ckpt}")
-    d = Path("runs/sft") / (f"sft_f{round(frac * 100)}_{label}_lr{lr:g}_from_{source.name}" + (f"_{tag}" if tag else ""))
+    d = Path("runs/sft") / names.sft_id(frac, ckpt, lr, source.name, tag)
     if not (d / "DONE").exists():
         args = ["--source", source, "--ckpt", ckpt, "--frac", frac, "--lr", lr, "--epochs", epochs]
         args += ["--tag", tag] if tag else []
@@ -80,10 +78,8 @@ def sft(source: Path, ckpt: str, frac: float, lr: float, epochs: int = 50, tag: 
     return d
 
 
-def grok(wd: float, frac: float, seed: int, noise: float = 0.0, epochs: int = 50_000, log=print) -> Path:
-    rid = f"grok_wd{wd:g}_frac{round(frac * 100)}_s{seed}" + (f"_noise{round(noise * 100)}" if noise else "") + \
-          (f"_ep{epochs}" if epochs != 50_000 else "")
-    d = Path("runs/grok") / rid
+def grok(wd: float, frac: float, seed: int, noise: float = 0.0, epochs: int = names.GROK_EPOCHS, log=print) -> Path:
+    d = Path("runs/grok") / names.grok_id(wd, frac, seed, noise, epochs)
     if not (d / "DONE").exists():
         run_module("memgen.grokking", ["--wd", wd, "--frac", frac, "--seed", seed, "--noise", noise, "--epochs", epochs],
                    MEM_MB["grok"], log)

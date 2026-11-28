@@ -31,13 +31,11 @@ from safetensors.torch import save_file
 
 from memgen.data import PretrainData
 from memgen.model import count_params, make_config, make_model
+from memgen.names import pretrain_id
 
 
 def run_id(a) -> str:
-    rid = f"pt_{a.subset // 1_000_000}M_{a.reg}_E{a.E}_lr{a.lr:g}_s{a.seed}"
-    if a.no_canaries:
-        rid += "_nocan"
-    return rid + (f"_{a.tag}" if a.tag else "")
+    return pretrain_id(a.subset, a.reg, a.E, a.lr, a.seed, canaries=not a.no_canaries, tag=a.tag)
 
 
 def make_optimizer(model, lr: float, wd: float, betas) -> torch.optim.AdamW:

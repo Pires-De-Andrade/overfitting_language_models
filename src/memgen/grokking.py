@@ -30,6 +30,8 @@ import torch as t
 import torch.nn as nn
 import torch.nn.functional as F
 
+from memgen.names import GROK_EPOCHS, grok_id
+
 P, D_MODEL, N_HEADS, D_MLP, N_CTX = 113, 128, 4, 512, 3
 D_HEAD, D_VOCAB = D_MODEL // N_HEADS, P + 1
 
@@ -89,11 +91,9 @@ def eval_points(epochs: int) -> set[int]:
     return set(np.unique(np.logspace(0, np.log10(epochs), 200).astype(int)).tolist()) | set(range(0, epochs + 1, 100))
 
 
-def run(wd: float, frac: float, seed: int, noise: float = 0.0, epochs: int = 50_000,
+def run(wd: float, frac: float, seed: int, noise: float = 0.0, epochs: int = GROK_EPOCHS,
         out_dir: str = "runs/grok", dev: str = "cuda") -> Path:
-    rid = f"grok_wd{wd:g}_frac{round(frac * 100)}_s{seed}" + (f"_noise{round(noise * 100)}" if noise else "") + \
-          (f"_ep{epochs}" if epochs != 50_000 else "")
-    out = Path(out_dir) / rid
+    out = Path(out_dir) / grok_id(wd, frac, seed, noise, epochs)
     if (out / "DONE").exists():
         print(f"{out} já terminado")
         return out
@@ -141,6 +141,6 @@ if __name__ == "__main__":
     ap.add_argument("--frac", type=float, default=0.3)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--noise", type=float, default=0.0)
-    ap.add_argument("--epochs", type=int, default=50_000)
+    ap.add_argument("--epochs", type=int, default=GROK_EPOCHS)
     a = ap.parse_args()
     run(a.wd, a.frac, a.seed, a.noise, a.epochs)

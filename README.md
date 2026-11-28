@@ -247,6 +247,7 @@ src/memgen/
   grokking.py   faithful re-implementation of Nanda et al. (2023), plus a label-noise variant
   evaluate.py   offline evaluation of checkpoints → eval.parquet
   times.py      t_val (UP₂), t_mem and r
+  names.py      run folder names, defined once (training, runner, grid and analysis all call it)
   pipeline.py   shared runner pieces: GPU wait, train + evaluate, run summaries, pruning
   pilot.py      pilot P0–P6 with the preregistered decision rules
   grid.py       main grid queue

@@ -35,6 +35,7 @@ from safetensors.torch import load_file, save_file
 from transformers import GPTNeoXConfig, GPTNeoXForCausalLM
 
 from memgen import times, world
+from memgen.names import sft_id
 from memgen.pretrain import checkpoint_steps, git_hash, make_optimizer
 
 SFT_SIZE = 4800
@@ -111,9 +112,7 @@ def main(argv=None):
     src = json.loads((source / "run.json").read_text())
     seed = src["args"]["seed"] if a.seed is None else a.seed
     ckpt = resolve_ckpt(source, a.ckpt)
-    label = "tval" if a.ckpt == "t_val" else ("last" if a.ckpt == "last" else f"ep{a.ckpt}")
-    rid = f"sft_f{round(a.frac * 100)}_{label}_lr{a.lr:g}_from_{source.name}" + (f"_{a.tag}" if a.tag else "")
-    out = Path(a.out) / rid
+    out = Path(a.out) / sft_id(a.frac, a.ckpt, a.lr, source.name, a.tag)
     if (out / "DONE").exists():
         print(f"{out} já terminado; nada a fazer")
         return out

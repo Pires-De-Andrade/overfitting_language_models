@@ -22,6 +22,7 @@ import json
 import time
 from pathlib import Path
 
+from memgen import names
 from memgen import pipeline as pl
 
 H1_SEEDS = (2, 3, 4)
@@ -72,12 +73,8 @@ def target(c: dict, kind: str, a: dict) -> Path:
     if kind == "pretrain":
         return pl.pretrain_dir(a["subset"], a["reg"], c["E"], c["lr"], a["seed"])
     if kind == "sft":
-        label = "tval" if a["ckpt"] == "t_val" else "last"
-        return Path("runs/sft") / f"sft_f{round(a['frac'] * 100)}_{label}_lr{c['sft_lr']:g}_from_{origin(c, a['seed']).name}"
-    rid = f"grok_wd{a['wd']:g}_frac{round(a['frac'] * 100)}_s{a['seed']}" + \
-          (f"_noise{round(a['noise'] * 100)}" if a["noise"] else "") + \
-          (f"_ep{c['grok_epochs']}" if c["grok_epochs"] != 50_000 else "")
-    return Path("runs/grok") / rid
+        return Path("runs/sft") / names.sft_id(a["frac"], a["ckpt"], c["sft_lr"], origin(c, a["seed"]).name)
+    return Path("runs/grok") / names.grok_id(a["wd"], a["frac"], a["seed"], a["noise"], c["grok_epochs"])
 
 
 def run_one(c: dict, kind: str, a: dict, log) -> Path:
