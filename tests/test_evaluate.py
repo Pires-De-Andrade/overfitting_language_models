@@ -42,3 +42,13 @@ def test_t_mem_e_razao():
     assert times.t_first_above([1, 2, 3], [0.1, 0.5, 0.9]) == 3  # "> 50%", não ">= 50%"
     assert times.t_first_above([1, 2], [0.1, 0.2]) is None
     assert times.ratio(10, 10) == 0 and times.ratio(None, 3) is None
+
+
+def test_grokking_ruido_so_nos_pares_marcados_e_sempre_errado():
+    from memgen.grokking import P, make_data
+    tr, ytr, ytrue, noisy, va, yva = make_data(0.3, seed=0, noise=0.1)
+    assert abs(noisy.float().mean().item() - 0.1) < 1e-3
+    assert (ytr[noisy] != ytrue[noisy]).all() and (ytr[~noisy] == ytrue[~noisy]).all()
+    assert len(tr) + len(va) == P * P
+    tr0, *_ = make_data(0.3, seed=0, noise=0.0)
+    assert (tr0 == tr).all()  # o ruído não muda a divisão treino/validação
