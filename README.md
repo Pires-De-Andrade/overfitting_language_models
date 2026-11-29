@@ -56,10 +56,10 @@ second kind kicks in.
 
 ```mermaid
 flowchart LR
-  subgraph W["Data world (deterministic, configs/world.yaml)"]
-    TS["TinyStoriesV2<br/>deduplicated, split by story<br/>nested subsets 1M ⊂ 5M ⊂ 20M tokens"]
-    PE["3,000 synthetic people<br/>6 attributes each<br/>K = known, U = unknown"]
-    CA["400 canaries<br/>32 uniform random token ids"]
+  subgraph W["Data world · configs/world.yaml"]
+    TS["TinyStoriesV2<br/>deduplicated,<br/>split by story<br/>subsets 1M ⊂ 5M ⊂ 20M"]
+    PE["3,000 synthetic people<br/>6 attributes each<br/>K known · U unknown"]
+    CA["400 canaries<br/>32 random tokens each"]
     TK["SentencePiece BPE<br/>4,096 tokens"]
   end
   W --> EP["Epoch assembly<br/>data.py"]
@@ -69,10 +69,10 @@ flowchart LR
   SFT --> C2[("checkpoints")]
   C1 --> EV["Offline evaluation<br/>evaluate.py"]
   C2 --> EV
-  GR["Grokking<br/>grokking.py<br/>(measured in-loop)"] --> PQ
-  EV --> PQ[("eval.parquet per run<br/>run · phase · epoch · metric · group · value")]
+  GR["Grokking<br/>grokking.py<br/>measured in-loop"] --> PQ
+  EV --> PQ[("eval.parquet<br/>one per run")]
   PQ --> TI["t_val, t_mem, r<br/>times.py"]
-  TI --> AN["Tests, sensitivity, figures<br/>analysis.py"]
+  TI --> AN["Tests, sensitivity,<br/>figures<br/>analysis.py"]
 ```
 
 Training only trains and saves checkpoints. Every measurement is computed afterwards from the checkpoints and
@@ -116,27 +116,27 @@ written in a single long format, so adding a metric never requires retraining.
 
 ```mermaid
 flowchart TD
-  subgraph PILOT["Pilot — python -m memgen.pilot (seeds 0, 1; grokking seeds 100–102)"]
+  subgraph PILOT["Pilot · seeds 0, 1"]
     P0["P0 smoke test,<br/>end to end"] --> P1["P1 learning rate<br/>{2, 4, 8}×10⁻⁴"]
     P1 --> P2["P2 biographies per epoch<br/>E ∈ {1, 2, 4}"]
-    P2 --> P3["P3 controls<br/>no canaries · seed 1 · 20M subset"]
+    P2 --> P3["P3 controls<br/>no canaries · seed 1<br/>20M subset"]
     P3 --> P4["P4 primary canary level"]
-    P4 --> P5["P5 SFT with 0% and 50% unknown"]
-    P5 --> P6["P6 grokking budget"]
+    P4 --> P5["P5 SFT with<br/>0% and 50% unknown"]
+    P5 --> P6["P6 grokking budget<br/>seeds 100–102"]
   end
-  P6 --> G{"Gate 1<br/>all criteria met?"}
-  G -- "no" --> FB["apply the fallback written<br/>in the preregistration, rerun"]
+  P6 --> G{"Gate 1:<br/>criteria met?"}
+  G -- "no" --> FB["apply the<br/>preregistered<br/>fallback, rerun"]
   FB --> PILOT
-  G -- "yes" --> FR["freeze the preregistration<br/>(commit, before any test run)"]
-  subgraph GRID["Main grid — python -m memgen.grid (seeds 2–10)"]
-    H1["H1 · 12 pre-training runs<br/>{5M, 20M} × {no reg, reg} × 3 seeds"] --> H2["H2 · 6 more pre-trainings<br/>+ 12 SFT runs"]
-    H2 --> H3["H3 · 24 grokking runs<br/>(clean + 10% label noise)"]
+  G -- "yes" --> FR["freeze the<br/>preregistration<br/>(commit before<br/>the grid)"]
+  subgraph GRID["Main grid · seeds 2–10"]
+    H1["H1 · 12 pre-trainings<br/>{5M, 20M} × {no reg, reg}<br/>× 3 seeds"] --> H2["H2 · 6 more pre-trainings<br/>+ 12 SFT runs"]
+    H2 --> H3["H3 · 24 grokking runs<br/>clean + 10% label noise"]
     H3 --> E1["E1 · 3 SFT runs from t_val"]
-    E1 --> H3b["H3 · 12 grokking runs<br/>with 50% training split"]
-    H3b --> H2c["H2c · the only access<br/>to the K_final split"]
+    E1 --> H3b["H3 · 12 grokking runs<br/>50% training split"]
+    H3b --> H2c["H2c · only access<br/>to the K_final split"]
   end
   FR --> GRID
-  GRID --> AN["python -m memgen.analysis<br/>results/: tests, sensitivity, figures"]
+  GRID --> AN["memgen.analysis<br/>tests, sensitivity,<br/>figures → results/"]
 ```
 
 - **The pilot decides nothing by hand.** Each rule of the preregistration (for example *"the largest learning
