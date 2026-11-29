@@ -29,7 +29,7 @@ se e só se, com a resposta certa na entrada, o token mais provável em cada pos
 certo. O resultado é idêntico ao de gerar token por token, com uma fração do custo.
 
 Uso:
-    python -m memgen.evaluate runs/pretrain/<run_id> [--world data/world] [--batch 256]
+    python -m memgen.evaluate runs/pretrain/<run_id> [--world data/world] [--batch 512]
 """
 from __future__ import annotations
 
@@ -191,7 +191,12 @@ def answer_scores(model, seqs: list[list[int]], n_ans: list[int], batch: int,
 def greedy_generate(model, prompts: list[list[int]], n_new: list[int], batch: int,
                     amp: bool = True) -> list[tuple[list[int], list[float]]]:
     """Geração gulosa de verdade (sem a resposta na entrada): tokens gerados e o log da
-    probabilidade de cada um. Prompts do mesmo tamanho são gerados juntos, sem preenchimento."""
+    probabilidade de cada um. Prompts do mesmo tamanho são gerados juntos, sem preenchimento.
+
+    Usa o cache de chaves e valores (KV cache, o padrão da geração na Hugging Face): cada passo
+    processa só o token novo em vez de reler a frase inteira. É a mesma conta; só o
+    arredondamento do bf16 pode cair diferente em casos de quase empate.
+    """
     out: list = [None] * len(prompts)
     by_len: dict[int, list[int]] = {}
     for i, p in enumerate(prompts):
@@ -199,16 +204,18 @@ def greedy_generate(model, prompts: list[list[int]], n_new: list[int], batch: in
     for idx_all in by_len.values():
         for b in range(0, len(idx_all), batch):
             idx = idx_all[b:b + batch]
-            x = torch.tensor([prompts[i] for i in idx], device=model.device)
+            inp = torch.tensor([prompts[i] for i in idx], device=model.device)
             k = max(n_new[i] for i in idx)
-            lps = []
+            toks, lps, cache = [], [], None
             for _ in range(k):
                 with torch.autocast("cuda", dtype=torch.bfloat16, enabled=amp):
-                    lp = torch.log_softmax(model(input_ids=x).logits[:, -1].float(), -1)
+                    o = model(input_ids=inp, cache=cache, use_cache=True, logits_to_keep=1)
+                cache = o.cache
+                lp = torch.log_softmax(o.logits[:, -1].float(), -1)
                 t = lp.argmax(-1, keepdim=True)
-                lps.append(lp.gather(1, t))
-                x = torch.cat([x, t], 1)
-            gen, lps = x[:, -k:].cpu().tolist(), torch.cat(lps, 1).cpu().tolist()
+                toks.append(t); lps.append(lp.gather(1, t))
+                inp = t
+            gen, lps = torch.cat(toks, 1).cpu().tolist(), torch.cat(lps, 1).cpu().tolist()
             for r, i in enumerate(idx):
                 out[i] = (gen[r][:n_new[i]], lps[r][:n_new[i]])
     return out
@@ -315,7 +322,7 @@ def ckpt_epoch(path: Path) -> float:
     return float(path.stem[2:])
 
 
-def evaluate_run(run_dir: str | Path, world_dir: str | Path = "data/world", batch: int = 256,
+def evaluate_run(run_dir: str | Path, world_dir: str | Path = "data/world", batch: int = 512,
                  ev: EvalSet | None = None, se: SFTEvalSet | None = None,
                  open_k_final_at: list[float] | None = None) -> pd.DataFrame:
     """Avalia os checkpoints ainda não avaliados. open_k_final_at: só para a H2c, grava a EM em
@@ -357,7 +364,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--world", default="data/world")
-    ap.add_argument("--batch", type=int, default=256)
+    ap.add_argument("--batch", type=int, default=512)
     ap.add_argument("--open-k-final-at", type=float, nargs="+", default=None,
                     help="SÓ PARA A H2C: épocas em que medir K_final (pré-registro: aberto só aqui)")
     a = ap.parse_args()
