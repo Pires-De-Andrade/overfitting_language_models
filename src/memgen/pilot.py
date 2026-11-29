@@ -169,7 +169,10 @@ def main():
           ok=s5["kval_has_peak"])
 
     # P6 — grokking
-    g = {(wd, sd): pl.summarize_grok(pl.grok(wd, 0.3, sd, log=log)) for wd in GROK_WDS for sd in GROK_SEEDS}
+    keys = [(wd, sd) for wd in GROK_WDS for sd in GROK_SEEDS]
+    pl.grok_many([dict(wd=wd, frac=0.3, seed=sd) for wd, sd in keys] + [dict(wd=1.0, frac=0.3, seed=GROK_SEEDS[0], noise=0.1)],
+                 log=log)
+    g = {(wd, sd): pl.summarize_grok(pl.grok(wd, 0.3, sd, log=log)) for wd, sd in keys}
     budget, ev = rule_grok_budget([g[(0.3, sd)]["t_val"] for sd in GROK_SEEDS])
     D.set("Orçamento do grokking", budget, ev)
     gn = pl.summarize_grok(pl.grok(1.0, 0.3, GROK_SEEDS[0], noise=0.1, log=log))

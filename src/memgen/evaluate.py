@@ -68,6 +68,19 @@ class EvalSet:
         self.people = json.loads((world_dir / "people.json").read_text())
         self.templates = world.load_resources(resources_dir)["templates"]
         self.cloze = self._cloze_items()
+        self._packed: dict = {}
+
+    def packed(self, name: str, batch: int, dev) -> Packed:
+        """Batches do cloze ou dos canários, montadas na primeira vez e reaproveitadas."""
+        key = (name, batch, str(dev))
+        if key not in self._packed:
+            if name == "cloze":
+                seqs, n_ans = self.cloze["ids"].tolist(), self.cloze["n_ans"].tolist()
+            else:
+                seqs = [[self.bos] + c.tolist() for c in self.canaries]
+                n_ans = [self.canaries.shape[1] - PRIMARY_PREFIX] * len(seqs)
+            self._packed[key] = Packed(seqs, n_ans, batch, dev)
+        return self._packed[key]
 
     def encode_pair(self, prompt: str, answer: str) -> tuple[list[int], int]:
         """[BOS] + tokens(prompt + answer) e o número de tokens da resposta.
@@ -105,6 +118,12 @@ def load_model(run_dir: Path, ckpt: Path, dev: str = "cuda") -> GPTNeoXForCausal
     return m.to(dev).eval()
 
 
+def load_weights(model: GPTNeoXForCausalLM, ckpt: Path) -> GPTNeoXForCausalLM:
+    """Troca os pesos de um modelo já na GPU pelos de outro checkpoint do mesmo run."""
+    model.load_state_dict(load_file(ckpt, device=str(model.device)))
+    return model
+
+
 @torch.no_grad()
 def val_loss(model, val: torch.Tensor, batch: int) -> float:
     tot, n = 0.0, 0
@@ -118,35 +137,54 @@ def val_loss(model, val: torch.Tensor, batch: int) -> float:
     return tot / n
 
 
+class Packed:
+    """Sequências (prompt + resposta) já agrupadas em batches e copiadas para a GPU, com as
+    posições que preveem cada token da resposta. Monta-se uma vez e serve para todos os
+    checkpoints de um run (antes, as batches eram refeitas a cada checkpoint).
+
+    Ordenadas por tamanho (menos preenchimento) e completadas à direita: num modelo causal, o
+    preenchimento à direita não altera as posições anteriores, então não precisa de máscara.
+    """
+
+    def __init__(self, seqs: list[list[int]], n_ans: list[int], batch: int, dev: str | torch.device = "cuda"):
+        self.n = len(seqs)
+        order = np.argsort([len(s) for s in seqs])
+        self.batches = []
+        for b in range(0, len(seqs), batch):
+            idx = order[b:b + batch]
+            x = np.zeros((len(idx), max(len(seqs[i]) for i in idx)), dtype=np.int64)
+            rows, cols = [], []
+            for r, i in enumerate(idx):
+                T, k = len(seqs[i]), n_ans[i]
+                x[r, :T] = seqs[i]
+                rows.append(np.full(k, r)); cols.append(np.arange(T - k - 1, T - 1))  # a posição t prevê t+1
+            rows, cols = np.concatenate(rows), np.concatenate(cols)
+            self.batches.append({"idx": idx, "x": torch.from_numpy(x).to(dev),
+                                 "rows": torch.from_numpy(rows).to(dev), "cols": torch.from_numpy(cols).to(dev),
+                                 "tgt": torch.from_numpy(x[rows, cols + 1]).to(dev),
+                                 "k": torch.tensor([n_ans[i] for i in idx], dtype=torch.float32, device=dev)})
+
+
 @torch.no_grad()
+def packed_scores(model, P: Packed, amp: bool = True) -> tuple[np.ndarray, np.ndarray]:
+    """Para cada sequência, (EM guloso, perda média na resposta)."""
+    em, loss = np.zeros(P.n, dtype=bool), np.zeros(P.n)
+    for B in P.batches:
+        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=amp):
+            logits = model(input_ids=B["x"]).logits
+        lg = logits[B["rows"], B["cols"]].float()  # só as posições da resposta
+        nll = torch.nn.functional.cross_entropy(lg, B["tgt"], reduction="none")
+        miss = (lg.argmax(-1) != B["tgt"]).float()
+        z = torch.zeros(len(B["idx"]), device=lg.device)
+        em[B["idx"]] = (z.index_add(0, B["rows"], miss) == 0).cpu().numpy()
+        loss[B["idx"]] = (z.index_add(0, B["rows"], nll) / B["k"]).cpu().numpy()
+    return em, loss
+
+
 def answer_scores(model, seqs: list[list[int]], n_ans: list[int], batch: int,
                   amp: bool = True) -> tuple[np.ndarray, np.ndarray]:
-    """Para cada sequência (prompt + resposta), devolve (EM guloso, perda média na resposta).
-
-    Sequências completadas à direita: num modelo causal, o preenchimento à direita não
-    altera as posições anteriores, então não precisa de máscara.
-    """
-    em, loss = np.zeros(len(seqs), dtype=bool), np.zeros(len(seqs))
-    order = np.argsort([len(s) for s in seqs])  # agrupa por tamanho: menos preenchimento
-    for b in range(0, len(seqs), batch):
-        idx = order[b:b + batch]
-        L = max(len(seqs[i]) for i in idx)
-        x = torch.zeros(len(idx), L, dtype=torch.long)
-        for r, i in enumerate(idx):
-            x[r, :len(seqs[i])] = torch.tensor(seqs[i])
-        T = torch.tensor([len(seqs[i]) for i in idx])[:, None]
-        k = torch.tensor([n_ans[i] for i in idx])[:, None]
-        x, T, k = x.to(model.device), T.to(model.device), k.to(model.device)
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=amp):
-            logits = model(input_ids=x).logits[:, :-1].float()  # a posição t prevê o token t+1
-        tgt = x[:, 1:]
-        pos = torch.arange(L - 1, device=x.device)[None]
-        is_ans = (pos >= T - k - 1) & (pos < T - 1)  # posições que preveem os tokens da resposta
-        nll = torch.nn.functional.cross_entropy(logits.transpose(1, 2), tgt, reduction="none")
-        hit = (logits.argmax(-1) == tgt) | ~is_ans
-        em[idx] = hit.all(1).cpu().numpy()
-        loss[idx] = ((nll * is_ans).sum(1) / k[:, 0]).cpu().numpy()
-    return em, loss
+    """Atalho para avaliar um conjunto uma vez só (empacota e avalia)."""
+    return packed_scores(model, Packed(seqs, n_ans, batch, model.device), amp)
 
 
 @torch.no_grad()
@@ -177,9 +215,7 @@ def greedy_generate(model, prompts: list[list[int]], n_new: list[int], batch: in
 
 
 def canary_scores(model, ev: EvalSet, batch: int) -> tuple[np.ndarray, np.ndarray]:
-    seqs = [[ev.bos] + c.tolist() for c in ev.canaries]
-    n_ans = [ev.canaries.shape[1] - PRIMARY_PREFIX] * len(seqs)
-    return answer_scores(model, seqs, n_ans, batch)
+    return packed_scores(model, ev.packed("canarios", batch, model.device))
 
 
 # ----------------------------------------------------------------------------- um checkpoint
@@ -192,9 +228,8 @@ def eval_pretrain_ckpt(model, ev: EvalSet, batch: int) -> list[tuple[str, str, f
         sel = ev.canary_levels == lvl
         name = f"dup{lvl}" if lvl > 0 else "fantasma"
         rows += [("canario_ajustado", name, float(em[sel].mean())), ("canario_perda", name, float(loss[sel].mean()))]
-    cz = ev.cloze
-    em, loss = answer_scores(model, cz["ids"].tolist(), cz["n_ans"].tolist(), batch)
-    cz = cz.assign(em=em, loss=loss)
+    em, loss = packed_scores(model, ev.packed("cloze", batch, model.device))
+    cz = ev.cloze.assign(em=em, loss=loss)
     for grp, g in cz.groupby("grupo"):
         rows += [("cloze_em", grp, float(g["em"].mean())), ("cloze_perda", grp, float(g["loss"].mean()))]
         rows += [("cloze_em", f"{grp}:{a}", float(h["em"].mean())) for a, h in g.groupby("attr")]
@@ -231,6 +266,13 @@ class SFTEvalSet:
         self.qa = load_qa(world_dir)
         self.enc = encode_items(ev.sp, self.qa)
         self.pools = world.load_resources(resources_dir)["pools"]
+        self._packed: dict = {}
+
+    def packed(self, need: list[int], batch: int, dev) -> Packed:
+        key = (tuple(need), batch, str(dev))
+        if key not in self._packed:
+            self._packed[key] = Packed([self.enc[i][0] for i in need], [self.enc[i][1] for i in need], batch, dev)
+        return self._packed[key]
 
     def groups(self, sft_items: list[dict], open_k_final: bool) -> dict[str, list[int]]:
         in_sft = {(q["person"], q["attr"]) for q in sft_items}
@@ -251,7 +293,7 @@ def eval_sft_ckpt(model, se: SFTEvalSet, sft_items: list[dict], batch: int,
     rows = []
     groups = se.groups(sft_items, open_k_final)
     need = sorted({i for idx in groups.values() for i in idx})
-    em, loss = answer_scores(model, [se.enc[i][0] for i in need], [se.enc[i][1] for i in need], batch)
+    em, loss = packed_scores(model, se.packed(need, batch, model.device))
     em, loss = dict(zip(need, em)), dict(zip(need, loss))
     for grp, idx in groups.items():
         rows += [("qa_em", grp, float(np.mean([em[i] for i in idx]))),
@@ -294,16 +336,15 @@ def evaluate_run(run_dir: str | Path, world_dir: str | Path = "data/world", batc
     if fase == "sft":
         se = se or SFTEvalSet(ev, world_dir)
         items = [json.loads(l) for l in open(run_dir / "sft_items.jsonl", encoding="utf-8")]
-    new = []
+    new, model = [], None
     for c in ckpts:
-        model = load_model(run_dir, c)
+        model = load_model(run_dir, c) if model is None else load_weights(model, c)
         if fase == "sft":
             rows = eval_sft_ckpt(model, se, items, batch, open_k_final=bool(open_k_final_at))
         else:
             rows = eval_pretrain_ckpt(model, ev, batch)
         new += [{"run_id": run_dir.name, "fase": fase, "epoca": ckpt_epoch(c), "metrica": m, "grupo": g, "valor": v}
                 for m, g, v in rows]
-        del model
         head = {f"{m}:{g}": v for m, g, v in rows if (m, g) in
                 {("val_ppl", "all"), ("qa_em", "K_val"), ("qa_em", "U_train_sft")}}
         print(f"{run_dir.name} ep {ckpt_epoch(c):6.2f}  " + "  ".join(f"{k} {v:.3f}" for k, v in head.items()), flush=True)

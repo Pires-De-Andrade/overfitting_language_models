@@ -112,7 +112,8 @@ def main(argv=None):
     src = json.loads((source / "run.json").read_text())
     seed = src["args"]["seed"] if a.seed is None else a.seed
     ckpt = resolve_ckpt(source, a.ckpt)
-    out = Path(a.out) / sft_id(a.frac, a.ckpt, a.lr, source.name, a.tag)
+    rid = sft_id(a.frac, a.ckpt, a.lr, source.name, a.tag)
+    out = Path(a.out) / rid
     if (out / "DONE").exists():
         print(f"{out} já terminado; nada a fazer")
         return out

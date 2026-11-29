@@ -78,12 +78,49 @@ def sft(source: Path, ckpt: str, frac: float, lr: float, epochs: int = 50, tag: 
     return d
 
 
+def grok_dir(wd: float, frac: float, seed: int, noise: float = 0.0, epochs: int = names.GROK_EPOCHS) -> Path:
+    return Path("runs/grok") / names.grok_id(wd, frac, seed, noise, epochs)
+
+
+def grok_args(wd: float, frac: float, seed: int, noise: float = 0.0, epochs: int = names.GROK_EPOCHS) -> list:
+    return ["--wd", wd, "--frac", frac, "--seed", seed, "--noise", noise, "--epochs", epochs]
+
+
 def grok(wd: float, frac: float, seed: int, noise: float = 0.0, epochs: int = names.GROK_EPOCHS, log=print) -> Path:
-    d = Path("runs/grok") / names.grok_id(wd, frac, seed, noise, epochs)
-    if not (d / "DONE").exists():
-        run_module("memgen.grokking", ["--wd", wd, "--frac", frac, "--seed", seed, "--noise", noise, "--epochs", epochs],
-                   MEM_MB["grok"], log)
-    return d
+    return grok_many([dict(wd=wd, frac=frac, seed=seed, noise=noise, epochs=epochs)], log=log)[0]
+
+
+GROK_PARALLEL = 3  # runs de grokking ao mesmo tempo: o modelo é minúsculo e sozinho não ocupa a GPU;
+                   # medido: 3 juntos dão 1,45× a vazão de 1, com resultados bit a bit iguais
+
+
+def grok_many(specs: list[dict], parallel: int = GROK_PARALLEL, log=print) -> list[Path]:
+    """Roda vários runs de grokking, até `parallel` ao mesmo tempo (cada um no seu processo).
+    Cada run é independente e determinístico, então rodar junto não muda nenhum resultado."""
+    dirs = [grok_dir(**s) for s in specs]
+    todo = [s for s, d in zip(specs, dirs) if not (d / "DONE").exists()]
+    running: list[tuple[subprocess.Popen, str]] = []
+
+    def reap(wait: bool):
+        """Tira da lista os processos que terminaram (com wait=True, espera todos)."""
+        for proc, name in list(running):
+            if wait:
+                proc.wait()
+            if proc.poll() is not None:
+                running.remove((proc, name))
+                if proc.returncode != 0:
+                    raise subprocess.CalledProcessError(proc.returncode, name)
+
+    for s in todo:
+        while len(running) >= parallel:
+            time.sleep(1); reap(wait=False)
+        wait_gpu(MEM_MB["grok"], log=log)
+        cmd = [sys.executable, "-m", "memgen.grokking", *map(str, grok_args(**s))]
+        log("$ " + " ".join(cmd[2:]))
+        running.append((subprocess.Popen(cmd), grok_dir(**s).name))
+        time.sleep(2)  # dá tempo de o processo reservar a memória antes da próxima checagem
+    reap(wait=True)
+    return dirs
 
 
 def evaluate(run_dir: Path, log=print) -> None:

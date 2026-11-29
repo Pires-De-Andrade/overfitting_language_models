@@ -93,7 +93,8 @@ def eval_points(epochs: int) -> set[int]:
 
 def run(wd: float, frac: float, seed: int, noise: float = 0.0, epochs: int = GROK_EPOCHS,
         out_dir: str = "runs/grok", dev: str = "cuda") -> Path:
-    out = Path(out_dir) / grok_id(wd, frac, seed, noise, epochs)
+    rid = grok_id(wd, frac, seed, noise, epochs)
+    out = Path(out_dir) / rid
     if (out / "DONE").exists():
         print(f"{out} já terminado")
         return out

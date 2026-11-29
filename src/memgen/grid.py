@@ -121,9 +121,20 @@ def main():
     def log(msg):
         line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {msg}"
         print(line, flush=True); logf.write(line + "\n"); logf.flush()
-    for i, (etapa, k, x) in enumerate(L):
+    i = 0
+    while i < len(L):
+        etapa, k, x = L[i]
+        if k == "grok":  # um bloco seguido de runs de grokking roda em paralelo (resultados iguais)
+            j = i
+            while j < len(L) and L[j][1] == "grok":
+                j += 1
+            log(f"({i + 1}–{j}/{len(L)}) {etapa}: {j - i} runs de grokking, até {pl.GROK_PARALLEL} ao mesmo tempo")
+            pl.grok_many([dict(**y, epochs=c["grok_epochs"]) for _, _, y in L[i:j]], log=log)
+            i = j
+            continue
         log(f"({i + 1}/{len(L)}) {etapa}: {target(c, k, x).name}")
         run_one(c, k, x, log)
+        i += 1
     if a.only is None:
         open_k_final(c, log)
     log("GRADE CONCLUÍDA")
