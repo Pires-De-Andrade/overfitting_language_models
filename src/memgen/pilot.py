@@ -19,7 +19,7 @@ from memgen import pipeline as pl
 
 SUBSET, REG, SEED, SEED_B = 5_000_000, "sem", 0, 1
 LRS = (2e-4, 4e-4, 8e-4)
-E_P1, ES_P2 = 2, (1, 4)
+E_P1, ES_P2 = 2, (1, 4, 8, 16)  # Portão 1 falhou em E (E=4: 76,3%); pré-registro: subir E
 GROK_SEEDS = (100, 101, 102)   # piloto do grokking: seeds próprias, fora dos testes (2, 3, 4)
 GROK_WDS = (1.0, 0.3, 0.1)
 SFT_LR, SFT_LR_B = 3e-5, 1e-4

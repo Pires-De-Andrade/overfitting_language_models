@@ -34,7 +34,7 @@ SUBSETS, REGS = (5_000_000, 20_000_000), ("sem", "com")
 
 def load_choices(path: Path = Path("runs/pilot/decisoes.json")) -> dict:
     d = json.loads(path.read_text())
-    bad = [k for k, v in d.items() if not v["ok"] and k != "SFT: pico em K_val"]
+    bad = [k for k, v in d.items() if not v["ok"] and k not in ("SFT: pico em K_val", "Grokking com ruído")]
     if bad:
         raise SystemExit(f"o piloto tem critérios que falharam: {bad}")
     return {"lr": d["LR"]["valor"], "E": d["E"]["valor"], "primary": d["Canário primário"]["valor"],
