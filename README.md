@@ -16,12 +16,50 @@ $$ r = \log_{10}\frac{t_\text{mem}}{t_\text{val}} $$
 The central hypothesis (H0) is that the two coincide (|r| ≤ ε = log₁₀ 1.5), which we test with an equivalence
 test. Grokking serves as a **negative control**: there, memorization is known to come long before generalization (r ≪ 0).
 
-> **Status.** The design is closed, and all code is written and tested (39 tests). The pilot has not run yet, so
-> **there are no results in this repository**. All figures below are schematics or are drawn from the fixed
-> design. The preregistration (`preregistro.md`, in Portuguese) is committed after the pilot and before the
-> main grid.
+> **Status (30 Nov 2026).** The pilot and the full main grid have run (29 pre-trainings, 47 grokking runs and
+> 18 SFT runs on 4× NVIDIA L40S, ~5 h of wall-clock time). All results are in [`results/`](results/), and the
+> pilot decisions, with their timestamps, are in [`results/pilot/`](results/pilot/). There were two documented
+> deviations from the plan (see [Deviations](#deviations-from-the-plan)). The figures in the *design* sections
+> are schematics; the figures in [Results](#results) are real.
 
 Course project for Supervised Machine Learning (INF/UFG).
+
+## Results at a glance
+
+**Short answer: there is no single moment.** Whether patternless data is memorized before or after
+overfitting starts depends on how often that data is seen.
+
+```mermaid
+flowchart LR
+  Q["Does overfitting start<br/>when patternless data<br/>is memorized?"]
+  Q --> PT["Pre-training<br/>random-token canaries"]
+  Q --> SF["SFT<br/>facts about unknown people"]
+  Q --> GK["Grokking<br/>negative control"]
+  PT --> D1["seen 1× per epoch<br/>r = +0.43<br/>memorized AFTER t_val"]
+  PT --> D16["seen 4× / 16× per epoch<br/>r = −0.29 / −0.65<br/>memorized BEFORE t_val"]
+  SF --> S0["r = +0.05<br/>the two moments ≈ coincide<br/>equivalent at ε = log 2"]
+  GK --> G0["r = −1.3 to −2.1<br/>memorizes long before<br/>generalizing: control works"]
+```
+
+Where each moment falls in pre-training, relative to the best validation point (geometric mean over seeds):
+
+```mermaid
+flowchart LR
+  a["16× per epoch canaries<br/>memorized at<br/>≈ 0.22 · t_val"] --> b["4× per epoch canaries<br/>memorized at<br/>≈ 0.52 · t_val"]
+  b --> c(["t_val<br/>best validation<br/>overfitting starts"])
+  c --> d["1× per epoch canaries<br/>memorized at<br/>≈ 2.7 · t_val"]
+```
+
+| Phase | Main result | Reading |
+|---|---|---|
+| **Pre-training** (primary canary, 1×/epoch) | r = **+0.43**, 90% CI [0.28; 0.58], 9/9 runs with t_mem > t_val | Canaries are memorized ~2.7× *after* validation starts to degrade. H0 and the rival (Tirumala et al. 2022) are rejected at this dose |
+| Pre-training (sensitivity: 4× and 16×/epoch) | r = **−0.29** and **−0.65** | The sign flips: repeated random data is memorized *before* overfitting (dose–response) |
+| **SFT** (unknown facts) | r = **+0.05**, CI [−0.18; 0.28] | Close to 0 in every variant. Inconclusive at the preregistered ε = log 1.5, equivalent at ε = log 2 |
+| **Grokking** (control) | r = −2.13 / −1.90 / −1.34 for WD 0.1 / 0.3 / 1 | Memorization long before generalization, and \|r\| shrinks with more weight decay, as expected. The diagnostic detects r ≪ 0 when it should |
+
+![t_val versus t_mem for every run](results/figs/1_tval_tmem.png)
+
+![Forest plot: mean r per phase with 90% CI against the ±ε band](results/figs/2_floresta.png)
 
 ---
 
@@ -118,7 +156,7 @@ written in a single long format, so adding a metric never requires retraining.
 flowchart TD
   subgraph PILOT["Pilot · seeds 0, 1"]
     P0["P0 smoke test,<br/>end to end"] --> P1["P1 learning rate<br/>{2, 4, 8}×10⁻⁴"]
-    P1 --> P2["P2 biographies per epoch<br/>E ∈ {1, 2, 4}"]
+    P1 --> P2["P2 biographies per epoch<br/>E ∈ {1, 2, 4}<br/>extended to {8, 16} after Gate 1"]
     P2 --> P3["P3 controls<br/>no canaries · seed 1<br/>20M subset"]
     P3 --> P4["P4 primary canary level"]
     P4 --> P5["P5 SFT with<br/>0% and 50% unknown"]
@@ -216,12 +254,175 @@ Measured on an RTX 4090 while another job was also using the GPU, so these are u
 
 ---
 
+## Results
+
+All numbers come from [`results/testes.md`](results/testes.md), [`results/sensibilidade.md`](results/sensibilidade.md)
+and [`results/runs.csv`](results/runs.csv) (one row per run, with t_val, t_mem, r and the censoring flag).
+
+### What ran, and when
+
+```mermaid
+gantt
+  title Execution on 4x NVIDIA L40S (Slurm), 29-30 Nov 2026
+  dateFormat YYYY-MM-DD HH:mm
+  axisFormat %H:%M
+  section Setup
+  Data world + 44 tests         :done, s1, 2026-11-29 17:44, 6m
+  section Pilot
+  Attempt 1 (Gate 1 fails on E) :crit, p1, 2026-11-29 18:00, 53m
+  Attempt 2 (E in 8, 16)        :done, p2, 2026-11-29 19:55, 92m
+  section Main grid
+  69 runs + K_final + analysis  :done, g1, 2026-11-30 01:02, 210m
+```
+
+Independent runs were spread over 4 GPUs by `slurm/fast.py` (see [Running on a Slurm cluster](#running-on-a-slurm-cluster)).
+It calls the same `memgen` functions as the serial runners, and the pilot decisions are still made by
+`memgen.pilot.main()`. Measured speed: ~420k tokens/s per L40S, ~15–20 min per 5M pre-training (with
+evaluation) and ~1 h per 20M pre-training.
+
+### Pilot and Gate 1
+
+```mermaid
+flowchart TD
+  A1["Attempt 1<br/>E ∈ {1, 2, 4}"] --> R1{"Facts extractable<br/>≥ 80%?"}
+  R1 -- "no: 13.9% · 56.5% · 76.3%" --> FB["Preregistered fallback:<br/>raise E"]
+  FB --> A2["Attempt 2<br/>E ∈ {1, 2, 4, 8, 16}"]
+  A2 --> R2{"≥ 80%?"}
+  R2 -- "yes: E = 8 gives 87.6%<br/>smallest E that passes" --> OK["Gate 1 passed<br/>LR 8e-4 · E 8 · dup1<br/>SFT LR 3e-5 · grokking 50k"]
+  OK --> NZ{"Grokking with 10% noise<br/>reaches val ≥ 99%?"}
+  NZ -- "no: val ≈ 62%<br/>not a Gate 1 criterion" --> CEN["Treated as censored<br/>see Definitions"]
+  CEN --> GRID["Main grid"]
+```
+
+| Choice | Value | Evidence |
+|---|---|---|
+| Learning rate | 8×10⁻⁴ | min PPL 6.470 / 6.225 / **5.996** for 2 / 4 / 8×10⁻⁴; the largest LR within 2% of the best. It is the edge of the range, so the optimum may be higher |
+| Biographies per epoch E | 8 | cloze EM on held-out templates: E=1 13.9%, E=2 56.5%, E=4 76.3%, **E=8 87.6%**, E=16 94.9% |
+| Canaries are harmless | yes | \|no canaries − seed 0\| = 0.010 ≤ \|seed 1 − seed 0\| = 0.039 (PPL) |
+| Validation degrades | yes | UP₂ finds t_val at epoch 8.75 on both 5M and 20M |
+| Primary canary level | dup1 | max fitted: dup1 80%, dup4 98%, dup16 100% (dose–response) |
+| Warmup does not distort time | yes | warmup ends at epoch 2.63, before t_val (8.75) and t_mem (14.0) |
+| SFT learning rate | 3×10⁻⁵ | 100% EM on the unknown SFT questions |
+| SFT peak on K_val | yes | max 51.4% at epoch 4.25, 38.6% at the end (50% unknown) |
+| Grokking budget | 50k epochs | WD 0.3 groks at epochs 30.7k, 39.1k and 14.5k |
+| Grokking with 10% noise | no grokking | val stays at ~62%; the noisy pairs are fitted by epoch 107 |
+
+The pilot decision files are [`results/pilot/decisoes_tentativa1.md`](results/pilot/decisoes_tentativa1.md)
+(attempt 1) and [`results/pilot/decisoes_final.md`](results/pilot/decisoes_final.md) (final, with timestamps).
+
+### Preregistered tests
+
+| Test | n | Estimate | 90% CI | p (one-sided) | Decision |
+|---|---|---|---|---|---|
+| H0 pre-training | 9 | 0.429 | [0.278; 0.581] | | **different** |
+| H0 SFT | 9 | 0.048 | [−0.183; 0.279] | | inconclusive |
+| H0 pre-training − SFT | 18 | 0.381 | [0.119; 0.643] | | inconclusive |
+| H1 direction (t_mem > t_val) | 9 | 9/9 | | 0.002 | **supports H1** |
+| H1 order (t_K < t_mem) | 9 | 9/9 | | 0.002 | biographies before canaries |
+| H1 regularization (t_mem with > without) | 3 | 3/3 | | 0.125 | inconclusive (n = 3 cannot reach p ≤ 0.05); ΔPPL_min (with − without) = −0.62 |
+| H2a (K fitted before U) | 9 | 9/9 | | 0.002 | **U fitted after K** |
+| H2b (drop in K_val × share of U) | 9 | slope 0.102 | [−0.020; 0.223] | | inconclusive, in the predicted direction |
+| H2c (K_final at t_val > at the end) | 9 | 9/9 | | 0.002 | **stopping at t_val preserves knowledge** |
+| H3 r_grok, WD 0.1 | 4 | −2.130 | [−2.579; −1.681] | | **r ≪ −ε** (2 runs without grokking) |
+| H3 r_grok, WD 0.3 | 6 | −1.898 | [−2.321; −1.475] | | **r ≪ −ε** |
+| H3 r_grok, WD 1 | 6 | −1.342 | [−1.758; −0.925] | | **r ≪ −ε** |
+| H3 WD = 0 does not grok | 6 | 6/6 | | | descriptive |
+| E1 (SFT from t_val − from last) | 3 | Δt_mem −2.25, −2.25, −2.00; Δdrop in K_val +0.04, +0.11, +0.08 | | | descriptive: the opposite of the prediction |
+
+How H0 is read: the whole 90% CI inside ±ε means *equivalent*, the whole CI outside means *different*,
+and anything else is *inconclusive*.
+
+### Sensitivity of H0
+
+| Variant | Pre-training r [90% CI] | SFT r [90% CI] | Pre − SFT |
+|---|---|---|---|
+| Main (t_mem at 50%, UP₂, dup1, ε = log 1.5) | 0.429 [0.278; 0.581] **different** | 0.048 [−0.183; 0.279] inconclusive | 0.381, inconclusive |
+| t_mem threshold 30% | 0.261 [0.195; 0.328] **different** | −0.003 [−0.233; 0.227] inconclusive | 0.264, inconclusive |
+| t_mem threshold 70% | 0.478 [0.373; 0.583] **different** (n = 6) | 0.096 [−0.137; 0.328] inconclusive | 0.382, inconclusive |
+| t_val = global minimum | 0.420 [0.265; 0.576] **different** | 0.048 inconclusive | 0.372, inconclusive |
+| Canary dup4 | **−0.285** [−0.335; −0.236] **different** | — | −0.333, inconclusive |
+| Canary dup16 | **−0.651** [−0.742; −0.559] **different** | — | −0.699, **different** |
+| Censored runs at t = T | 0.423 [0.313; 0.532] **different** (n = 12) | 0.048 inconclusive | 0.375, inconclusive |
+| ε = log 1.25 | **different** | inconclusive | **different** |
+| ε = log 2 | inconclusive | **equivalent** | inconclusive |
+| Bootstrap CI | 0.429 [0.312; 0.556] **different** | 0.048 [−0.199; 0.178] inconclusive | inconclusive |
+| Grokking, t_mem = train acc ≥ 99% | H3 r_grok (all WD > 0) = −1.610 [−1.860; −1.360], **r ≪ −ε** | | |
+
+```mermaid
+xychart-beta
+  title "Pre-training: r = log10(t_mem / t_val) by canary dose"
+  x-axis "canary copies per epoch" ["1x", "4x", "16x"]
+  y-axis "mean r" -0.8 --> 0.6
+  line [0.429, -0.285, -0.651]
+  line [0.176, 0.176, 0.176]
+  line [-0.176, -0.176, -0.176]
+```
+
+*The two flat lines are ±ε = ±log₁₀ 1.5. Between them, t_mem and t_val count as equivalent.*
+
+The pre-training result for the primary canary holds under every variant except ε = log 2. In the main
+analysis, 3 of the 12 H1 runs are censored, because one of the two events did not happen within 60 epochs.
+Setting them to t = T gives the same answer (0.423).
+
+### Curves
+
+![Pre-training: validation PPL and fitted canaries, seed 2 of each condition](results/figs/3_curvas_pretreino.png)
+
+*Pre-training, seed 2 of each condition. Blue: validation PPL. Red: share of dup1 canaries fitted. The dashed lines mark t_val and t_mem.*
+
+![SFT: EM on K_val (generalization) and on U_train (memorization) by share of unknown people](results/figs/4_curvas_sft.png)
+
+*SFT, by share of unknown people. Left: held-out known people (generalization). Right: unknown facts in the SFT set (memorization).*
+
+![Grokking: train and validation accuracy for each weight decay](results/figs/5_grokking.png)
+
+*Grokking, seed 2, 30% training split. Train accuracy (blue) reaches 100% long before validation (red).*
+
+### Discussion
+
+- **Patterns before noise.** In both phases, data with a pattern is learned before patternless data:
+  biographies before canaries (9/9) and known facts before unknown ones (9/9). This is the ordering reported
+  by Arpit et al. (2017) for random labels, and it agrees with Zhang et al. (2017): the network can fit
+  random labels, but does so later and more slowly than real structure.
+- **But "memorizing the noise" is not a fixed overfitting marker.** In pre-training, *when* random sequences
+  are memorized depends on their dose. Canaries seen once per epoch are memorized only after validation has
+  started to degrade. Canaries seen 4 or 16 times per epoch are memorized well before that, which matches
+  the memorization-without-overfitting picture of Tirumala et al. (2022) and the duplication dose–response
+  of Carlini et al. (2023). The crossover (r = 0) lies between 1 and 4 copies per epoch.
+- **In SFT, the two moments nearly coincide**, and the Gekhman et al. (2024) pattern reproduces: unknown facts
+  are fitted after known ones, and early stopping at t_val preserves knowledge on the untouched K_final split.
+- **Regularization** delayed the memorization of canaries in every pair (3/3), but it also improved the best
+  perplexity by 0.62. H1 predicted it would not change the best perplexity much.
+- **E1 went the other way.** SFT from the t_val checkpoint fitted unknown facts *faster* and lost *more*
+  knowledge than SFT from the last checkpoint. One possible reading is that knowledge is less consolidated
+  at t_val (exploratory, n = 3).
+- **The grokking control behaves as known**: r ≪ 0, |r| shrinks as weight decay grows, there is no grokking
+  without weight decay, and there is no grokking with 10% label noise within 50k epochs.
+
+**Limitations.** The models are small (~25M non-embedding parameters), and the data are a controlled
+synthetic world: TinyStories, invented people and random tokens. There are 3 seeds per condition. The
+dose–response finding comes from a sensitivity analysis, not from the primary preregistered test. In the
+borderline cases, the choice of ε changes the decision.
+
+### Deviations from the plan
+
+1. **E outside the preregistered grid.** Gate 1 failed on "facts are extractable" with E ∈ {1, 2, 4}. Following
+   the preregistered fallback ("raise E"), the pilot was extended to E ∈ {8, 16} (`ES_P2` in `pilot.py`), and the
+   unchanged rule chose the smallest E that passed (E = 8).
+2. **Grokking with label noise treated as censored.** No noisy run reached validation ≥ 99%. This is not a Gate 1
+   criterion, so `grid.load_choices` now lets it through (as it already did for "SFT: peak on K_val"), and the
+   noisy runs are handled with the README's censoring rule.
+3. **Preregistration freeze after the grid.** The grid was chained right after the pilot to save time. The
+   decisions were all made automatically, and their timestamps are in `results/pilot/decisoes_final.md`.
+
+---
+
 ## Reproducing
 
 ```bash
 uv sync                                   # Python 3.12, PyTorch, Transformers
 uv run python -m memgen.world configs/world.yaml   # builds data/world/ (downloads TinyStoriesV2, ~2.2 GB)
-uv run pytest -q                          # 39 tests
+uv run pytest -q                          # 44 tests
 uv run python -m memgen.pilot             # pilot + automatic decisions → runs/pilot/decisoes.md
 uv run python -m memgen.grid --dry-run    # what the grid will run
 uv run python -m memgen.grid              # main grid (resumable)
@@ -231,6 +432,32 @@ uv run python -m memgen.analysis          # results/ (tables and figures)
 Single runs can be launched directly, for example
 `python -m memgen.pretrain --subset 5000000 --reg sem --seed 2 --lr 4e-4 --E 1 --compile`, then
 `python -m memgen.evaluate runs/pretrain/<run_id>`.
+
+### Running on a Slurm cluster
+
+The results above were produced with the scripts in [`slurm/`](slurm/), on one node with 8× L40S
+(4 of them used).
+
+```mermaid
+flowchart LR
+  E["env.sh<br/>caches and uv on /raid"] --> W["00_world.sh<br/>data world, CPU"]
+  W --> T["01_tests.sh<br/>pytest on 1 GPU"]
+  T --> F["fast.sh → fast.py all<br/>pilot + grid + analysis<br/>on 4 GPUs"]
+  F -. "if the pilot stops at a gate" .-> FG["fast_grid.sh → fast.py grid<br/>grid + analysis only"]
+```
+
+```bash
+source slurm/env.sh && uv sync
+J0=$(sbatch --parsable slurm/00_world.sh)
+J1=$(sbatch --parsable --dependency=afterok:$J0 slurm/01_tests.sh)
+sbatch --dependency=afterok:$J1 slurm/fast.sh       # pilot → grid → analysis
+tail -F runs/fast.log                                # one line per task, with its GPU and minutes
+```
+
+`fast.py` gives each subprocess its own GPU (`CUDA_VISIBLE_DEVICES`) and runs only independent work in
+parallel: P1, P6 and P0 together, then P2, P3 and P5 as soon as their decisions are known, and in the grid the
+20M pre-trainings first, then grokking, then 5M, then the SFT runs. Everything stays resumable. If a job is
+killed, submitting it again skips every run that has a `DONE` file.
 
 ## Repository layout
 
@@ -253,7 +480,9 @@ src/memgen/
   grid.py       main grid queue
   analysis.py   preregistered tests, sensitivity analyses and figures
 tests/        unit and end-to-end tests (including a simulated 69-run grid with known answers)
-docs/img/     README figures
+slurm/        cluster scripts: env.sh, 00_world.sh, 01_tests.sh, fast.py (multi-GPU runner), fast.sh, fast_grid.sh
+results/      testes.md, sensibilidade.md, runs.csv, figs/ (5 figures), pilot/ (pilot decisions)
+docs/img/     README schematics
 ```
 
 `data/` and `runs/` are generated and not versioned.
@@ -261,6 +490,7 @@ docs/img/     README figures
 ## References
 
 - Allen-Zhu, Z. & Li, Y. (2023). *Physics of Language Models: Part 3.1, Knowledge Storage and Extraction.* arXiv:2309.14316
+- Arpit, D. et al. (2017). *A Closer Look at Memorization in Deep Networks.* arXiv:1706.05394
 - Biderman, S. et al. (2023). *Pythia: A Suite for Analyzing Large Language Models Across Training and Scaling.* arXiv:2304.01373
 - Carlini, N. et al. (2023). *Quantifying Memorization Across Neural Language Models.* arXiv:2202.07646
 - Efron, B. & Tibshirani, R. J. (1993). *An Introduction to the Bootstrap.* doi:10.1007/978-1-4899-4541-9
