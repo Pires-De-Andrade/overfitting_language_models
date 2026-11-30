@@ -1,0 +1,68 @@
+{
+  "P0 fumaça": {
+    "valor": "ok",
+    "evidencia": "pré-treino 10 ép. + avaliação + SFT 2 ép. + grokking 1k ép. rodaram",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "LR": {
+    "valor": 0.0008,
+    "evidencia": "0.0002: PPLmin 6.470; 0.0004: PPLmin 6.225; 0.0008: PPLmin 5.996; melhor 5.996, limite +2% → elegíveis ['0.0008']",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "E": {
+    "valor": 8,
+    "evidencia": "E=1: 13.9%; E=2: 56.5%; E=4: 76.3%; E=8: 87.6%; E=16: 94.9%",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "Canários inofensivos": {
+    "valor": true,
+    "evidencia": "|sem canários − seed 0| = 0.010; |seed 1 − seed 0| = 0.039",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "Validação sobe": {
+    "valor": true,
+    "evidencia": "UP₂ encontrou t_val: 5M em 8.75, 20M em 8.75",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "Canário primário": {
+    "valor": "dup1",
+    "evidencia": "dup1: máx 80.0%; dup4: máx 98.0%; dup16: máx 100.0%",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "Aquecimento não distorce": {
+    "valor": true,
+    "evidencia": "aquecimento termina na época 2.63; t_val 5M = 8.75, t_mem 5M = 14.0, t_val 20M = 8.75",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "LR do SFT": {
+    "valor": 3e-05,
+    "evidencia": "EM máxima em U_train (perguntas do SFT) com LR 3e-5: 100.0%",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "SFT: pico em K_val": {
+    "valor": true,
+    "evidencia": "EM máx. em K_val 51.4% na época 4.25; no fim 38.6%",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "Orçamento do grokking": {
+    "valor": 50000,
+    "evidencia": "WD 0,3: val ≥ 99% na época 30700, val ≥ 99% na época 39100, val ≥ 99% na época 14500",
+    "ok": true,
+    "quando": "2026-11-29 21:26"
+  },
+  "Grokking com ruído": {
+    "valor": false,
+    "evidencia": "WD 1: val ≥ 99% em None; pares ruidosos > 50% ajustados em 107.0",
+    "ok": false,
+    "quando": "2026-11-29 21:26"
+  }
+}
