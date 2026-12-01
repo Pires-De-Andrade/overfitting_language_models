@@ -57,6 +57,11 @@ flowchart LR
 | **SFT** (unknown facts) | r = **+0.05**, CI [−0.18; 0.28] | Close to 0 in every variant. Inconclusive at the preregistered ε = log 1.5, equivalent at ε = log 2 |
 | **Grokking** (control) | r = −2.13 / −1.90 / −1.34 for WD 0.1 / 0.3 / 1 | Memorization long before generalization, and \|r\| shrinks with more weight decay, as expected. The diagnostic detects r ≪ 0 when it should |
 
+**Extra tests (exploratory, 30 Nov; details in [Extra tests](#extra-tests-exploratory)):**
+- **The crossover sits at ~2 copies per epoch.** At that dose the two moments coincide (r = −0.02, equivalent).
+- **The dose–response holds with 4× more data (20M), with regularization, and with a ~4× larger model (~85M).** Rare noise is memorized after t_val, repeated noise before.
+- **SFT with 27 runs:** r = +0.04, **equivalent** at the preregistered ε, and the H2b slope becomes significant.
+
 ![t_val versus t_mem for every run](results/figs/1_tval_tmem.png)
 
 ![Forest plot: mean r per phase with 90% CI against the ±ε band](results/figs/2_floresta.png)
@@ -404,6 +409,87 @@ synthetic world: TinyStories, invented people and random tokens. There are 3 see
 dose–response finding comes from a sensitivity analysis, not from the primary preregistered test. In the
 borderline cases, the choice of ε changes the decision.
 
+### Extra tests (exploratory)
+
+Run after the main analysis (30 Nov 2026, ~1 h 20 min on 4 L40S) to check whether the results depend on the
+controlled setting. None of them is preregistered, and they do not change any main run. Scripts:
+`slurm/extra.py` (runs) and `slurm/extra_analysis.py` (analysis). Outputs: [`results/extra/extra.md`](results/extra/extra.md),
+[`results/extra/extra_runs.csv`](results/extra/extra_runs.csv) and the figure below.
+
+```mermaid
+flowchart LR
+  Q["Is it the controlled setting?"] --> A["A · 4× more data<br/>5M vs 20M,<br/>with and without reg."]
+  Q --> B["B · 27 SFT runs<br/>instead of 9"]
+  Q --> C["C · ~4× larger model<br/>12 layers, d_model 768"]
+  Q --> D["D · canaries at<br/>2 copies per epoch"]
+  A --> RA["dose–response holds<br/>in all 4 conditions"]
+  B --> RB["SFT: r ≈ 0,<br/>equivalent"]
+  C --> RC["dose–response holds;<br/>1× moves closer to 0"]
+  D --> RD["crossover at<br/>~2 copies per epoch"]
+```
+
+![Dose–response: r by canary copies per epoch, base model, 2× dose and larger model](results/extra/dose_resposta.png)
+
+*Mean r (90% CI) by canary dose. Blue: base model in the main grid (5M, no regularization, seeds 2–4).
+Orange: the same runs with the dup1 canaries seen twice per epoch (D). Green: the ~4× larger model (C).
+Grey band: ±ε.*
+
+**A. Data size and regularization** (pre-training, seeds 2–4; mean r [90% CI]):
+
+| Data | Regularization | 1× per epoch | 4× per epoch | 16× per epoch |
+|---|---|---|---|---|
+| 5M | off | +0.27 [0.21; 0.33] | −0.21 [−0.22; −0.20] | −0.46 [−0.49; −0.43] |
+| 5M | on | +0.27 [0.22; 0.32] | −0.28 [−0.29; −0.27] | −0.60 [−0.65; −0.56] |
+| 20M | off | **+0.75** [0.61; 0.89] | −0.22 [−0.23; −0.22] | −0.63 [−0.67; −0.59] |
+| 20M | on | censored (3/3 never reach 50% in 60 epochs) | −0.43 [−0.55; −0.31] | −0.91 [−1.08; −0.75] |
+
+The sign pattern is the same in all four conditions: rare noise is memorized after t_val, repeated noise
+before. More data pushes the memorization of once-per-epoch canaries even later (r goes from 0.27 to 0.75),
+and with regularization on 20M it never happens within the budget. These 20M runs are what raise the
+pooled main estimate (+0.43): at 5M alone, r ≈ +0.27.
+
+**C. A ~4× larger model** (12 layers, d_model 768, ~85M non-embedding parameters, LR 4×10⁻⁴; 5M, no
+regularization, same seeds and data as the base model):
+
+| Canary | Base (~25M) | Larger (~85M) |
+|---|---|---|
+| 1× per epoch | +0.27 [0.21; 0.33] different | **+0.13** [0.09; 0.16] **equivalent** |
+| 4× per epoch | −0.21 [−0.22; −0.20] different | −0.25 [−0.27; −0.23] different |
+| 16× per epoch | −0.46 [−0.49; −0.43] different | −0.50 [−0.50; −0.50] different |
+| SFT, 50% unknown | — | +0.11 [0.08; 0.15] equivalent |
+
+The larger model trained normally: no divergence, minimum PPL 5.97–5.99, 94% of facts extractable, and t_val
+at epoch 8.75, the same as the base model. It memorizes the rare canaries earlier relative to t_val, so the
+crossover moves toward fewer copies. This agrees with larger models memorizing faster (Tirumala et al. 2022).
+Caveat: the larger model also used half the learning rate, so here model size and learning rate are confounded.
+
+**D. Where is the crossover?** With the dup1 canaries seen twice per epoch (same seeds, everything else equal),
+r = **−0.02** [−0.033; −0.008], which is **equivalent** to 0. Interpolating in log₂ of the dose, r crosses
+zero at **~1.9 copies per epoch**. At this dose, memorizing the noise and the onset of overfitting coincide,
+which is exactly H0.
+
+**B. SFT with more runs.** Each share of unknown people (25/50/75%) was also trained from the other 6 origins,
+giving 27 SFT runs instead of 9:
+
+| Set | n | Mean r | 90% CI | Decision |
+|---|---|---|---|---|
+| Main grid (as in the preregistered test) | 9 | 0.048 | [−0.183; 0.279] | inconclusive |
+| Grid + extra runs | 27 | 0.038 | [−0.081; 0.156] | **equivalent** |
+| Mean per origin (conservative, no repeated origin) | 9 | 0.038 | [−0.075; 0.150] | **equivalent** |
+| Grid + extra runs, ε = log 1.25 | 27 | 0.038 | [−0.081; 0.156] | inconclusive |
+| Grid + extra runs, ε = log 2 | 27 | 0.038 | [−0.081; 0.156] | equivalent |
+
+With 27 runs, H2a holds in 27/27 (p < 10⁻⁴), and **H2b becomes significant**: the drop in K_val grows with
+the share of unknown people (slope 0.085, 90% CI [0.029; 0.141]). The 27 runs are not independent, since each
+origin appears in three shares. The per-origin version (n = 9) gives the same answer.
+
+**What changes in the conclusion.** In pre-training, whether patternless data is memorized before or after
+overfitting starts is set by how often it is repeated. The crossover is at ~2 copies per epoch, and it moves
+with data size (more data → later) and model size (larger → earlier). The direction of the effect is the same
+in every condition we tried. In SFT, the two moments coincide (equivalent at the preregistered ε), and
+unknown facts hurt held-out knowledge more the larger their share (Gekhman et al. 2024). All of this is
+exploratory: 3 seeds per condition, chosen after seeing the main results.
+
 ### Deviations from the plan
 
 1. **E outside the preregistered grid.** Gate 1 failed on "facts are extractable" with E ∈ {1, 2, 4}. Following
@@ -480,8 +566,9 @@ src/memgen/
   grid.py       main grid queue
   analysis.py   preregistered tests, sensitivity analyses and figures
 tests/        unit and end-to-end tests (including a simulated 69-run grid with known answers)
-slurm/        cluster scripts: env.sh, 00_world.sh, 01_tests.sh, fast.py (multi-GPU runner), fast.sh, fast_grid.sh
-results/      testes.md, sensibilidade.md, runs.csv, figs/ (5 figures), pilot/ (pilot decisions)
+slurm/        cluster scripts: env.sh, 00_world.sh, 01_tests.sh, fast.py (multi-GPU runner), fast.sh, fast_grid.sh,
+              extra.py, extra_analysis.py, extra.sh (extra tests)
+results/      testes.md, sensibilidade.md, runs.csv, figs/ (5 figures), pilot/ (pilot decisions), extra/ (extra tests)
 docs/img/     README schematics
 ```
 
