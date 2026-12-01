@@ -1,0 +1,28 @@
+# Configuração fixa do pré-treino (pré-registro, seção 6). LR e E saem do piloto e são passados
+# na linha de comando até o congelamento; regularização, subconjunto e seed definem a condição.
+world_dir: data/world
+resources_dir: resources
+out_dir: runs/extra/pretrain_big
+
+model:
+  n_layer: 12
+  d_model: 768
+  n_head: 12
+  d_mlp: 3072
+  seq_len: 512
+
+train:
+  epochs: 60
+  batch_size: 128            # janelas de 512 tokens por passo
+  betas: [0.9, 0.95]         # Pythia / Zucchet
+  warmup_steps: 300          # Hägele et al. 2024 (LR constante após aquecimento curto)
+  grad_clip: 1.0
+  dtype: bfloat16            # precisão mista: pesos e otimizador em fp32
+
+regularization:              # Vaswani et al. 2017 (dropout 0,1); WD 0,1 (Pythia)
+  sem: {weight_decay: 0.0, dropout: 0.0}
+  com: {weight_decay: 0.1, dropout: 0.1}
+
+checkpoints:
+  dense_until_epoch: 10      # a cada 1/4 de época até a época 10, depois a cada época
+  per_epoch_dense: 4
