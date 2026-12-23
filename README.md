@@ -24,6 +24,10 @@ test. Grokking serves as a **negative control**: there, memorization is known to
 
 Course project for Supervised Machine Learning (INF/UFG).
 
+> **v2 in progress (Dec 2026).** The robustness plan for a main-track paper ([docs/plano_main_track.md](docs/plano_main_track.md))
+> is implemented and running on the DGX cluster. See [v2: towards a main-track paper](#v2-towards-a-main-track-paper).
+> The confirmatory experiments wait for the public preregistration ([docs/preregistro_v2.md](docs/preregistro_v2.md)).
+
 ## Results at a glance
 
 **Short answer: there is no single moment.** Whether patternless data is memorized before or after
@@ -544,6 +548,66 @@ tail -F runs/fast.log                                # one line per task, with i
 parallel: P1, P6 and P0 together, then P2, P3 and P5 as soon as their decisions are known, and in the grid the
 20M pre-trainings first, then grokking, then 5M, then the SFT runs. Everything stays resumable. If a job is
 killed, submitting it again skips every run that has a `DONE` file.
+
+## v2: towards a main-track paper
+
+The v1 results above are exploratory on the key point (the dose-response) and correlational in pre-training.
+v2 asks whether memorizing patternless data **causes** the onset of overfitting, following
+[docs/plano_main_track.md](docs/plano_main_track.md). Everything confirmatory is preregistered in
+[docs/preregistro_v2.md](docs/preregistro_v2.md) and only runs once that document is registered on OSF.
+
+| Exp. | Question | Design | Runs |
+|---|---|---|---|
+| **A** | Does the amount of noise move t_val? | noise as a fraction ρ of training tokens: 3 noise types (random tokens, token-shuffled stories, biographies with random attributes), ρ up to 30%, d ∈ {1, 4, 16} copies per epoch, 25M model, seeds 2 to 6 | 140 |
+| **B** | Counterfactual: does removing the noise change the degradation? | branch from the exact training state at epochs 2, 4, 8 and continue without noise; compare with the run that keeps it | 60 |
+| **C** | How does the time of memorization scale? | sizes 6M to 300M (LR tuned per size) × data 5M to 80M tokens, 4 dose levels per run | 60 + 30 pilot |
+| **D** | Can a dose law predict the crossover out of sample? | fit t_mem ∝ d^(−α) N^β P^(−γ) on C, register the predicted d* on OSF, then run 25M/40M and 150M/20M | 10 |
+| **E** | Positive control | CIFAR-10 with 20%/40% label noise, ResNet-18: r ≈ 0 expected | 15 |
+| **F** | Real models (exploratory) | Pythia 160M to 1.4B: memorization time vs. Pile duplicate count (case-cohort sample, 24 checkpoints); Gekhman-style SFT with Qwen2.5-0.5B on EntityQuestions | n/a |
+
+**Method changes.** Per-example memorization (every noise probe and ghost at every evaluation, `per_example.npz`),
+survival analysis (stable memorization time per example, Cox and AFT models with censoring) instead of a single
+50% threshold, mixed models with a seed random intercept, Holm correction within each confirmatory family,
+validation loss per domain (stories, held-out-template biographies, unseen people), and evaluation inside the
+training loop with the same weights a checkpoint would have (no checkpoint files, which the cluster quota cannot hold).
+
+**Code.** `world.py` builds the 40M/80M subsets and three noise reservoirs (the tokenizer corpus stays at 20M, so
+the v1 tokenizer is unchanged); `data.py` (`noise_plan`) turns ρ and doses into nested noise sets; `pretrain.py`
+adds model sizes (`model.SIZES`), noise, noise removal, branching from a saved state, inline evaluation,
+micro-batches and mid-epoch resume on `SIGUSR1`; `evaluate.py` (`PretrainEvaluator`) writes per-example metrics;
+`plan_v2.py` defines every task; `analysis_v2.py` runs the preregistered analysis; `positive_control.py` is Exp. E; `pythia_memo.py` and `real_sft.py` are Exp. F.
+
+### Running on the DGX cluster
+
+The cluster allows two running jobs per user, `/raid` is local to each node, and jobs can be preempted. So each
+job is a persistent queue worker that never ends on its own and pulls tasks from a file queue shared over NFS:
+
+```mermaid
+flowchart LR
+  P["memgen.plan_v2<br/>writes task JSONs"] --> Q[("shared/queue<br/>tasks · claims · done")]
+  Q --> W1["mg-worker job<br/>dgx-H100-02"]
+  Q --> W2["mg-worker job<br/>dgx-B200-1"]
+  W1 --> R1[("/raid: venv, data,<br/>runs, saved states")]
+  W2 --> R2[("/raid: venv, data,<br/>runs, saved states")]
+  W1 --> S[("shared/results<br/>small files per run")]
+  W2 --> S
+  S --> A["memgen.analysis_v2<br/>results/v2"]
+```
+
+```bash
+sbatch -p h100n2 --gres=gpu:2 slurm/dgx/worker.sh   # prepares /raid (uv sync, data world) and runs the worker
+python -m memgen.plan_v2 init                      # S0 tests, pilots, A and B
+python -m memgen.plan_v2 extra E                   # positive control
+python -m memgen.plan_v2 status                    # tasks per stage: queued, locked, running, done, failed
+echo "<OSF link>" > prereg/OSF_URL                 # unlocks A, B and C (see prereg/README.md)
+python -m memgen.analysis_v2 report                # results/v2/resultados_v2.md and figures
+```
+
+A task is eligible when its dependencies are done, its gate is open and, for the B branches, it is on the node that
+holds the source run's saved state. Several small runs share a GPU up to its free memory, measured with
+`nvidia-smi` (memory used by other users' processes on the same GPU is subtracted). Each finished run copies its
+small files (run.json, eval.parquet, per_example.npz, logs) to `shared/results`. `shared/control/` pauses,
+restarts or preempts a worker without ending the Slurm job.
 
 ## Repository layout
 

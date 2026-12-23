@@ -12,6 +12,18 @@ import torch
 from transformers import GPTNeoXConfig, GPTNeoXForCausalLM
 
 
+# Escada de tamanhos da v2 (Exp. C e D). Parâmetros sem embeddings ≈ 12 · n_layer · d_model².
+# 25M é o modelo da v1; 85M é o "modelo maior" dos testes extras; 150M fica fora do ajuste da lei de
+# dose (Exp. D, previsão fora da amostra). Cabeças de dimensão 48 a 64, rotary em 25% delas.
+SIZES = {
+    "6M": dict(n_layer=6, d_model=288, n_head=6, d_mlp=1152),
+    "25M": dict(n_layer=8, d_model=512, n_head=8, d_mlp=2048),
+    "85M": dict(n_layer=12, d_model=768, n_head=12, d_mlp=3072),
+    "150M": dict(n_layer=16, d_model=896, n_head=14, d_mlp=3584),
+    "300M": dict(n_layer=24, d_model=1024, n_head=16, d_mlp=4096),
+}
+
+
 def make_config(vocab_size: int = 4096, bos_id: int = 1, eos_id: int = 2, dropout: float = 0.0,
                 n_layer: int = 8, d_model: int = 512, n_head: int = 8, d_mlp: int = 2048,
                 seq_len: int = 512) -> GPTNeoXConfig:

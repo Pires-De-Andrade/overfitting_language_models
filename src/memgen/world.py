@@ -221,14 +221,76 @@ def make_canaries(cfg: dict, sp, seed: int) -> tuple[np.ndarray, np.ndarray]:
     Devolve (canários [n, length], nível) com nível = duplicação por época, ou 0 = fantasma.
     """
     cc = cfg["canaries"]
-    allowed = np.array([i for i in range(sp.get_piece_size())
-                        if not (sp.is_control(i) or sp.is_unknown(i) or sp.is_byte(i) or sp.is_unused(i)
-                                or sp.id_to_piece(i) in cfg["tokenizer"]["user_defined_symbols"])])
+    allowed = allowed_ids(cfg, sp)
     levels = np.array([d for d in cc["duplications"] for _ in range(cc["n_per_level"])] + [0] * cc["n_ghost"])
     rng = np.random.default_rng(seed)
     canaries = rng.choice(allowed, size=(len(levels), cc["length"]), replace=True).astype(np.uint16)
     assert len({c.tobytes() for c in canaries}) == len(canaries)
     return canaries, levels
+
+
+def allowed_ids(cfg: dict, sp) -> np.ndarray:
+    """Tokens comuns do vocabulário: sem controle, desconhecido, bytes, não usados e <bio>."""
+    return np.array([i for i in range(sp.get_piece_size())
+                     if not (sp.is_control(i) or sp.is_unknown(i) or sp.is_byte(i) or sp.is_unused(i)
+                             or sp.id_to_piece(i) in cfg["tokenizer"]["user_defined_symbols"])])
+
+
+def make_noise_tokens(cfg: dict, sp, n: int, length: int, seed: int) -> np.ndarray:
+    """Ruído do tipo 1: tokens sorteados uniformemente, como os canários (sem repetir sequência)."""
+    rng = np.random.default_rng(seed)
+    seqs = rng.choice(allowed_ids(cfg, sp), size=(n, length), replace=True).astype(np.uint16)
+    assert len({c.tobytes() for c in seqs}) == n
+    return seqs
+
+
+def make_noise_shuffled(encoded: list[list[int]], n: int, length: int, seed: int) -> np.ndarray:
+    """Ruído do tipo 2: um trecho de `length` tokens de uma história nunca usada no treino, com os
+    tokens embaralhados. Preserva a distribuição de unigramas do TinyStories e destrói a sintaxe.
+    Uma história por sequência (as primeiras `n` com tamanho suficiente)."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for ids in encoded:
+        body = ids[1:]  # sem o BOS
+        if len(body) < length:
+            continue
+        s = rng.integers(0, len(body) - length + 1)
+        out.append(rng.permutation(np.asarray(body[s:s + length], dtype=np.uint16)))
+        if len(out) == n:
+            break
+    if len(out) < n:
+        raise ValueError(f"histórias insuficientes para {n} sequências embaralhadas")
+    return np.stack(out)
+
+
+def make_noise_bios(res: dict, taken: set[str], n: int, rng: random.Random) -> list[dict]:
+    """Ruído do tipo 3: biografias de pessoas inventadas com atributos sorteados ("fatos" sem padrão).
+
+    Cada pessoa tem um texto FIXO (uma renderização, como um canário em linguagem natural), com
+    qualquer um dos 25 templates por atributo. Guarda, para cada atributo, o prompt (o texto até o
+    valor) e a resposta, que viram os itens de memorização por exemplo.
+    """
+    tpl = res["templates"]
+    names, out = set(taken), []
+    while len(out) < n:
+        name = f"{rng.choice(res['first'])} {rng.choice(res['first'])} {rng.choice(res['last'])}"
+        if name in names:
+            continue
+        names.add(name)
+        attrs = {a: rng.choice(res["pools"][a]) for a in POOL_FILE}
+        attrs["birth_date"] = format_date(rng.randint(1900, 2100), rng.randint(1, 12), rng.randint(1, 31))
+        order = list(ATTRS)
+        rng.shuffle(order)
+        text, items = BIO_TOKEN, []
+        for a in order:
+            t = rng.choice(tpl[a])
+            head = t.split("{VAL}")[0].replace("{NAME}", name)
+            pos = len(text) + 1 + len(head)
+            text += " " + fill(t, name, attrs[a])
+            assert text[pos - 1] == " " and text[pos:pos + len(attrs[a])] == attrs[a]
+            items.append({"attr": a, "prompt": text[:pos].rstrip(), "answer": " " + attrs[a]})
+        out.append({"name": name, "attrs": attrs, "text": text, "items": items})
+    return out
 
 
 def encode_stories(sp, stories: list[str]) -> list[list[int]]:
@@ -288,7 +350,9 @@ def build(cfg_path: str | Path) -> dict:
 
     # 3. Tokenizador: ~20M tokens de histórias de treino + biografias de K + só os nomes de U.
     corpus = out / "tokenizer_corpus.txt"
-    n_tok_stories = n_by_chars(train_pool, max(ts["train_tokens"]) * est)
+    # O corpus do tokenizador fica fixo (20M) mesmo quando a lista de subconjuntos cresce: assim o
+    # tokenizador, os canários e os subconjuntos antigos continuam idênticos aos da v1.
+    n_tok_stories = n_by_chars(train_pool, ts.get("tokenizer_tokens", max(ts["train_tokens"])) * est)
     with open(corpus, "w", encoding="utf-8") as f:
         for s in train_pool[:n_tok_stories]:
             f.write(s + "\n")
@@ -325,7 +389,30 @@ def build(cfg_path: str | Path) -> dict:
             for item in qa_items(p):
                 f.write(json.dumps(item, ensure_ascii=False) + "\n")
 
-    # 6. Estatísticas e manifesto (hash de cada arquivo: prova de que o mundo não mudou).
+    # 6. Ruído da v2 (plano main track, Exp. A): três tipos, cada um com um reservatório grande e
+    #    fantasmas. Os runs usam prefixos do reservatório, então os conjuntos são aninhados entre ρ.
+    noise_meta = {}
+    if "noise" in cfg:
+        nc = cfg["noise"]
+        tok = make_noise_tokens(cfg, sp, nc["pool"] + nc["n_ghost"], nc["length"], seed + nc["seed_offset"])
+        np.savez(out / "noise_tokens.npz", seqs=tok[:nc["pool"]], ghosts=tok[nc["pool"]:])
+        extra = train_enc[max(subsets.values()):]  # histórias de treino fora de todos os subconjuntos
+        shuf = make_noise_shuffled(extra, nc["pool"] + nc["n_ghost"], nc["length"], seed + nc["seed_offset"] + 1)
+        np.savez(out / "noise_shuffled.npz", seqs=shuf[:nc["pool"]], ghosts=shuf[nc["pool"]:])
+        bios = make_noise_bios(res, {p["name"] for p in people}, nc["bio_pool"] + nc["n_ghost"],
+                               random.Random(seed + nc["seed_offset"] + 2))
+        enc = [[sp.bos_id()] + ids for ids in sp.encode([b["text"] for b in bios], num_threads=32)]
+        lens = np.array([len(x) for x in enc])
+        np.savez(out / "noise_bios.npz", tokens=np.concatenate([np.array(x, dtype=np.uint16) for x in enc]),
+                 offsets=np.concatenate([[0], np.cumsum(lens)]), n_pool=nc["bio_pool"])
+        (out / "noise_bios.json").write_text(json.dumps(bios, ensure_ascii=False))
+        noise_meta = {"tokens": {"pool": nc["pool"], "ghosts": nc["n_ghost"], "doc_tokens": 1 + nc["length"]},
+                      "shuffled": {"pool": nc["pool"], "ghosts": nc["n_ghost"], "doc_tokens": 1 + nc["length"],
+                                   "source_stories": int(len(extra))},
+                      "bios": {"pool": nc["bio_pool"], "ghosts": nc["n_ghost"],
+                               "doc_tokens_mean": float(lens[:nc["bio_pool"]].mean())}}
+
+    # 7. Estatísticas e manifesto (hash de cada arquivo: prova de que o mundo não mudou).
     bio_rng = random.Random(seed + 3)
     bio_lens = [len(sp.encode(render_bio(p, res["templates"], bio_rng)))
                 for p in people if p["group"] == "K" for _ in range(3)]
@@ -341,6 +428,7 @@ def build(cfg_path: str | Path) -> dict:
         "people": {s: sum(p["split"] == s for p in people)
                    for s in list(cfg["people"]["known_splits"]) + list(cfg["people"]["unknown_splits"])},
         "canaries": {"n": int(len(canaries)), "levels": {str(l): int((levels == l).sum()) for l in np.unique(levels)}},
+        "noise": noise_meta,
         "files": {f.name: sha256(f) for f in sorted(out.iterdir()) if f.is_file() and f.name != "manifest.json"},
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))

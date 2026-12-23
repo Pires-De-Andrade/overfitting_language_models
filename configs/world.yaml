@@ -17,8 +17,9 @@ tinystories:
   val_tokens: 500000
   test_tokens: 500000
   # Subconjuntos de treino aninhados (Muennighoff et al. 2023): cada um é prefixo do seguinte.
-  # 1M é o plano B do CLAUDE.md caso a validação não suba no orçamento.
-  train_tokens: [1000000, 5000000, 20000000]
+  # 1M é o plano B caso a validação não suba no orçamento. 40M e 80M entram na v2 (Exp. C e D).
+  train_tokens: [1000000, 5000000, 20000000, 40000000, 80000000]
+  tokenizer_tokens: 20000000  # corpus do tokenizador fixo em 20M: o mesmo tokenizador da v1
 
 people:
   n_known: 2000              # K: aparecem no pré-treino
@@ -48,3 +49,10 @@ tokenizer:
   user_defined_symbols: ["<bio>"]
   chars_per_token_estimate: 4.0   # só para escolher ~20M tokens de texto antes de o tokenizador existir
   bios_per_known: 4               # biografias de K incluídas no corpus do tokenizador
+
+noise:                       # v2 (plano main track, Exp. A, C e D): ruído como fração ρ dos tokens
+  seed_offset: 10
+  length: 32                 # tokens por sequência dos tipos "tokens" e "shuffled" (mais o BOS)
+  pool: 120000               # sequências por tipo; o máximo usado é ρ = 30%, d = 1 (~87 mil)
+  bio_pool: 40000            # pessoas de ruído (tipo "bios"); o máximo usado é ~29 mil
+  n_ghost: 1000              # fantasmas por tipo: mesma distribuição, nunca treinados

@@ -1,0 +1,335 @@
+"""Planejador da v2 (docs/plano_main_track.md): escreve as tarefas na fila do cluster DGX.
+
+Cada tarefa é um JSON em shared/queue/tasks, executado por slurm/dgx/worker.py em qualquer nó com
+/raid/$USER. A ordem de prioridade segue a ordem de corte do plano, e os experimentos confirmatórios
+(A, B, C e D) só ficam elegíveis com o pré-registro público:
+  gate "prereg"    prereg/OSF_URL com o link do OSF (hipóteses, regras, ε; docs/preregistro_v2.md)
+  gate "prereg_D"  prereg/OSF_URL_D com o link do OSF das previsões de d* (escritas por fit-dose-law)
+
+Etapas:
+  S0  testes (pytest no nó, com GPU)
+  P   pilotos com as seeds 0 e 1: P_A (ruído: cabe no orçamento?) e P_LR (LR por tamanho, Exp. C)
+  A   fração de ruído (causal): 3 tipos × ρ × d × seeds 2-6
+  B   remoção contrafactual: ramos sem ruído a partir das épocas 2, 4 e 8 de runs do A
+  C   escada de tamanho e de dados (LR de cada tamanho escolhido pela regra do piloto)
+  D   lei de dose: ajuste no C, previsão de d* registrada, e as 2 condições de teste
+  E   controle positivo (CIFAR-10 com rótulos ruidosos)
+  F   Pythia e SFT real
+
+Uso (CPU, de qualquer nó):
+  python -m memgen.plan_v2 init            S0, P, A, B (e limpeza dos estados do B)
+  python -m memgen.plan_v2 stage-C         depois do P_LR: escolhe os LRs e cria C, fit-D e D
+  python -m memgen.plan_v2 extra E F       E e F (quando os módulos existem)
+  python -m memgen.plan_v2 status          resumo da fila por etapa
+  python -m memgen.plan_v2 retry <prefixo>  devolve à fila as tarefas que falharam
+  python -m memgen.plan_v2 cleanup-states <run_dir>   (tarefa do nó) apaga os estados de um run
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import shutil
+import sys
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from memgen.names import robust_id
+
+REPO = Path(__file__).resolve().parents[2]
+SHARED = REPO / "shared"
+Q = SHARED / "queue"
+TASKS = Q / "tasks"
+RESULTS = SHARED / "results"
+
+# ----------------------------------------------------------------------------- desenho
+BASE = dict(size="25M", subset=5_000_000, E=8, lr=8e-4)   # o modelo, os dados e o LR da v1
+SEEDS = (2, 3, 4, 5, 6)                                   # 0 e 1 continuam reservadas ao piloto
+PILOT_SEEDS = (0, 1)
+EPOCHS_A = 60                                             # o orçamento da v1
+EPOCHS_C = 30                                             # plano, seção 2.C: t_val ~ época 9
+NOISE_TYPES = ("tokens", "shuffled", "bios")
+RHOS_A = (0.003, 0.01, 0.03, 0.10, 0.30)
+DOSES_A = (1, 4, 16)
+RHOS_A_OTHER, DOSES_A_OTHER = (0.01, 0.10, 0.30), (1, 16)  # tipos 2 e 3: grade menor
+B_SOURCES = [(r, d) for r in (0.01, 0.10) for d in (1, 16)]
+B_BRANCH = (2, 4, 8)                                      # ~0,25, 0,5 e 1 × t_val da v1 (8,75)
+RHO_C, DOSES_C = 0.01, (1, 2, 4, 16)
+SIZES_C = ("6M", "25M", "85M", "300M")
+DATA_C = (5_000_000, 20_000_000, 80_000_000)
+D_TEST = [("25M", 40_000_000), ("150M", 20_000_000)]      # fora do ajuste da lei de dose
+LR_GRID = {"6M": (7e-4, 1.4e-3, 2.8e-3), "25M": (4e-4, 8e-4, 1.6e-3), "85M": (2.5e-4, 5e-4, 1e-3),
+           "150M": (2.5e-4, 5e-4, 1e-3), "300M": (2e-4, 4e-4, 8e-4)}  # ~1/d_model, passos de 2×
+LR_TOL = 0.02                                             # regra da v1: maior LR a 2% da melhor PPL
+MEM_GB = {"6M": 8, "25M": 14, "85M": 24, "150M": 34, "300M": 40}
+MICRO = {"300M": 64}
+EXCLUSIVE = {"150M", "300M"}
+PRIO = {"S0": 1000, "P": 500, "E": 400, "A": 300, "B": 250, "C": 200, "D": 150, "F": 100}
+
+
+# ----------------------------------------------------------------------------- tarefas
+def write_task(t: dict, force: bool = False) -> bool:
+    TASKS.mkdir(parents=True, exist_ok=True)
+    p = TASKS / f"{t['id']}.json"
+    if p.exists() and not force:
+        return False
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(t, indent=1))
+    tmp.rename(p)
+    return True
+
+
+def pt_task(tid: str, stage: str, root: str, size: str, subset: int, E: int, lr: float, seed: int, epochs: int,
+            noise: str = "none", rho: float = 0.0, doses=(1,), off_from: float | None = None,
+            init_state: str | None = None, save_state_at=(), deps=(), gate: str | None = None,
+            affinity: str | None = None, order: int = 0) -> dict:
+    args = ["--size", size, "--subset", subset, "--E", E, "--lr", lr, "--seed", seed, "--epochs", epochs,
+            "--no-canaries", "--compile", "--eval-inline", "--cloze", "lite", "--bios-val", "--out-root", root]
+    if noise != "none":
+        args += ["--noise", noise, "--rho", rho, "--doses", *doses]
+    if off_from is not None:
+        args += ["--noise-off-from", off_from]
+    if init_state:
+        args += ["--init-state", init_state]
+    if save_state_at:
+        args += ["--save-state-at", *save_state_at]
+    if size in MICRO:
+        args += ["--micro-batch", MICRO[size]]
+    rid = robust_id(size, subset, E, lr, seed, noise, rho, doses, off_from)
+    return {"id": tid, "stage": stage, "module": "memgen.pretrain", "args": args, "run_dir": f"{root}/{rid}",
+            "mem_gb": MEM_GB[size], "exclusive": size in EXCLUSIVE, "deps": list(deps), "gate": gate,
+            "affinity": affinity, "priority": PRIO[stage[0]], "order": order, "retries": 1}
+
+
+def rho_tag(rho: float) -> str:
+    return f"{round(rho * 100, 4):g}"
+
+
+def a_id(kind: str, rho: float, doses, seed: int) -> str:
+    return "A_clean_s%d" % seed if not rho else f"A_{kind}_r{rho_tag(rho)}_d{'-'.join(map(str, doses))}_s{seed}"
+
+
+def plan_init() -> list[dict]:
+    T = []
+    T.append({"id": "S0_pytest", "stage": "S0", "module": "pytest",
+              "args": ["-q", "-x", "-p", "no:cacheprovider", str(REPO / "tests")],
+              "run_dir": None, "mem_gb": 16, "deps": [], "priority": PRIO["S0"], "retries": 0})
+    S0 = ["S0_pytest"]
+    b = BASE
+    # P_A: o ruído é ajustável no orçamento? (decide se 60 épocas bastam; nada muda nas regras)
+    for i, kind in enumerate(NOISE_TYPES):
+        for rho, doses in ((0.01, (1,)), (0.01, (16,)), (0.30, (1,))):
+            for s in PILOT_SEEDS:
+                T.append(pt_task(f"P_A_{kind}_r{rho_tag(rho)}_d{doses[0]}_s{s}", "P", "runs/v2/pilotA",
+                                 b["size"], b["subset"], b["E"], b["lr"], s, EPOCHS_A, kind, rho, doses, deps=S0,
+                                 order=i - 100))
+    # P_LR: 3 LRs × 2 seeds por tamanho, 5M, ruído do C
+    for size, grid in LR_GRID.items():
+        for lr in grid:
+            for s in PILOT_SEEDS:
+                T.append(pt_task(f"P_LR_{size}_lr{lr:g}_s{s}", "P", "runs/v2/pilotLR", size, 5_000_000, b["E"], lr, s,
+                                 EPOCHS_C, "tokens", RHO_C, DOSES_C, deps=S0, order=-MEM_GB[size]))
+    lr_ids = [t["id"] for t in T if t["id"].startswith("P_LR_")]
+    T.append({"id": "P_stage_C", "stage": "P", "module": "memgen.plan_v2", "args": ["stage-C"], "run_dir": None,
+              "mem_gb": 0, "deps": lr_ids, "priority": PRIO["P"], "retries": 1})
+    # A: fração de ruído, seeds 2-6 (as seeds primeiro: se o tempo acabar, todas as condições têm algumas)
+    for s in SEEDS:
+        T.append(pt_task(a_id("tokens", 0, (), s), "A", "runs/v2/A", b["size"], b["subset"], b["E"], b["lr"], s,
+                         EPOCHS_A, gate="prereg", deps=S0, order=s * 100))
+        for kind in NOISE_TYPES:
+            rhos, doses_l = (RHOS_A, DOSES_A) if kind == "tokens" else (RHOS_A_OTHER, DOSES_A_OTHER)
+            for rho in rhos:
+                for d in doses_l:
+                    src = kind == "tokens" and (rho, d) in B_SOURCES
+                    T.append(pt_task(a_id(kind, rho, (d,), s), "A", "runs/v2/A", b["size"], b["subset"], b["E"],
+                                     b["lr"], s, EPOCHS_A, kind, rho, (d,), save_state_at=B_BRANCH if src else (),
+                                     gate="prereg", deps=S0, order=s * 100 + (0 if src else 1)))
+    # B: ramos sem ruído (mesmo nó da origem, que guardou os estados)
+    for s in SEEDS:
+        for rho, d in B_SOURCES:
+            src_id = a_id("tokens", rho, (d,), s)
+            src = next(t for t in T if t["id"] == src_id)
+            branches = []
+            for eb in B_BRANCH:
+                tid = f"B_r{rho_tag(rho)}_d{d}_off{eb}_s{s}"
+                state = f"{src['run_dir']}/states/ep{eb:06.2f}.pt"
+                T.append(pt_task(tid, "B", "runs/v2/B", b["size"], b["subset"], b["E"], b["lr"], s, EPOCHS_A,
+                                 "tokens", rho, (d,), off_from=eb, init_state=state, deps=[src_id], gate="prereg",
+                                 affinity=src_id, order=s * 100))
+                branches.append(tid)
+            T.append({"id": f"B_cleanup_{src_id}", "stage": "B", "module": "memgen.plan_v2",
+                      "args": ["cleanup-states", src["run_dir"]], "run_dir": None, "mem_gb": 0, "deps": branches,
+                      "affinity": src_id, "priority": PRIO["B"] - 1, "retries": 1})
+    return T
+
+
+# ----------------------------------------------------------------------------- pilotos → C e D
+def ppl_min(run_dir: Path) -> float | None:
+    p = run_dir / "eval.parquet"
+    if not p.exists():
+        return None
+    ev = pd.read_parquet(p)
+    v = ev[(ev.metrica == "val_loss") & (ev.grupo == "all")].valor.to_numpy()
+    return float(np.exp(v.min())) if len(v) and np.isfinite(v).all() else math.inf
+
+
+def rule_lr(ppl: dict[float, list[float]]) -> tuple[float | None, dict]:
+    """Regra da v1 (pré-registro, P1), agora com a média de 2 seeds: o maior LR cuja PPL mínima média
+    fica a até 2% da melhor. Runs divergentes (PPL infinita) contam como PPL infinita."""
+    means = {lr: float(np.mean(v)) for lr, v in ppl.items() if v}
+    ok = {lr: m for lr, m in means.items() if math.isfinite(m)}
+    if not ok:
+        return None, {"medias": means}
+    best = min(ok.values())
+    lr = max(l for l, m in ok.items() if m <= best * (1 + LR_TOL))
+    grid = sorted(ppl)
+    return lr, {"medias": means, "melhor": best, "na_borda": lr in (grid[0], grid[-1])}
+
+
+def lr_choices() -> dict:
+    out = {}
+    for size, grid in LR_GRID.items():
+        ppl = {}
+        for lr in grid:
+            vals = []
+            for s in PILOT_SEEDS:
+                rid = robust_id(size, 5_000_000, BASE["E"], lr, s, "tokens", RHO_C, DOSES_C)
+                v = ppl_min(RESULTS / "runs/v2/pilotLR" / rid)
+                if v is not None:
+                    vals.append(v)
+            ppl[lr] = vals
+        lr, ev = rule_lr(ppl)
+        out[size] = {"lr": lr, **ev}
+    return out
+
+
+def plan_stage_c() -> list[dict]:
+    ch = lr_choices()
+    (RESULTS / "pilot").mkdir(parents=True, exist_ok=True)
+    (RESULTS / "pilot" / "lr_por_tamanho.json").write_text(json.dumps(ch, indent=1))
+    T = []
+    c_ids = []
+    for size in SIZES_C:
+        lr = ch[size]["lr"]
+        if lr is None:
+            print(f"sem LR para {size}: C desse tamanho não entra", file=sys.stderr)
+            continue
+        for N in DATA_C:
+            for s in SEEDS:
+                tid = f"C_{size}_{N // 1_000_000}M_s{s}"
+                cost = {"6M": 1, "25M": 4, "85M": 14, "300M": 50}[size] * N / 5e6
+                T.append(pt_task(tid, "C", "runs/v2/C", size, N, BASE["E"], lr, s, EPOCHS_C, "tokens", RHO_C,
+                                 DOSES_C, gate="prereg", order=int(-cost * 10) + s))
+                c_ids.append(tid)
+    T.append({"id": "D_fit", "stage": "D", "module": "memgen.analysis_v2", "args": ["fit-dose-law"], "run_dir": None,
+              "mem_gb": 0, "deps": c_ids, "gate": "prereg", "priority": PRIO["D"], "retries": 1})
+    for size, N in D_TEST:
+        lr = ch[size]["lr"]
+        if lr is None:
+            continue
+        for s in SEEDS:
+            T.append(pt_task(f"D_{size}_{N // 1_000_000}M_s{s}", "D", "runs/v2/D", size, N, BASE["E"], lr, s,
+                             EPOCHS_C, "tokens", RHO_C, DOSES_C, deps=["D_fit"], gate="prereg_D", order=s))
+    return T
+
+
+# ----------------------------------------------------------------------------- E e F
+def plan_extra(which: set[str]) -> list[dict]:
+    T = []
+    if "E" in which:
+        for noise in (0.0, 0.2, 0.4):
+            for s in SEEDS:
+                from memgen.names import positive_id
+                T.append({"id": f"E_noise{round(noise * 100)}_s{s}", "stage": "E", "module": "memgen.positive_control",
+                          "args": ["--noise", noise, "--seed", s, "--out-root", "runs/v2/E"],
+                          "run_dir": f"runs/v2/E/{positive_id(noise, s, 100)}", "mem_gb": 10, "deps": ["S0_pytest"],
+                          "priority": PRIO["E"], "order": s, "retries": 1})
+    if "F" in which:  # SFT real (Gekhman): prepara os dados e roda o piloto de LR
+        T.append({"id": "F_rsft_prepare", "stage": "F", "module": "memgen.real_sft",
+                  "args": ["prepare", "--model", F_MODEL, "--out", "data/real_sft"],
+                  "run_dir": f"data/real_sft/{F_MODEL.replace('/', '__')}", "mem_gb": 16, "deps": ["S0_pytest"],
+                  "priority": PRIO["P"], "retries": 2})
+        for lr in F_LRS:
+            T.append(_rsft_task(0.5, PILOT_SEEDS[0], lr, "P"))
+        # Pythia: tempo de memorização x duplicatas no Pile (amostra montada em CPU, checkpoints na GPU)
+        T.append({"id": "F_pythia_prepare", "stage": "F", "module": "memgen.pythia_memo", "args": ["prepare"],
+                  "run_dir": "data/pythia", "mem_gb": 0, "deps": ["S0_pytest"], "priority": PRIO["F"], "retries": 2})
+        for i, (size, mem) in enumerate((("1.4b", 20), ("1b", 16), ("410m", 10), ("160m", 8))):
+            T.append({"id": f"F_pythia_{size}", "stage": "F", "module": "memgen.pythia_memo",
+                      "args": ["run", "--model", size, "--out-root", "runs/v2/F"], "run_dir": f"runs/v2/F/pythia_{size}",
+                      "mem_gb": mem, "deps": ["F_pythia_prepare"], "affinity": "F_pythia_prepare",
+                      "priority": PRIO["F"], "order": i, "retries": 2})
+    if "F-main" in which:  # grade principal, com o LR escolhido no piloto: plan_v2 extra F-main <lr>
+        lr = float(next(x for x in which if x[0].isdigit()))
+        T += [_rsft_task(f, s, lr, "F") for f in F_FRACS for s in SEEDS]
+    return T
+
+
+F_MODEL = "Qwen/Qwen2.5-0.5B"
+F_FRACS = (0.0, 0.25, 0.5, 0.75)
+F_LRS = (1e-5, 3e-5)
+
+
+def _rsft_task(frac: float, seed: int, lr: float, stage: str) -> dict:
+    from memgen.names import real_sft_id
+    rid = real_sft_id(F_MODEL, frac, seed, lr)
+    return {"id": f"{stage}_{rid}", "stage": stage, "module": "memgen.real_sft",
+            "args": ["train", "--model", F_MODEL, "--data", "data/real_sft", "--frac-unknown", frac, "--seed", seed,
+                     "--lr", lr, "--state-every", 5, "--out-root", "runs/v2/F"],
+            "run_dir": f"runs/v2/F/{rid}", "mem_gb": 20, "deps": ["F_rsft_prepare"], "affinity": "F_rsft_prepare",
+            "priority": PRIO[stage], "order": seed, "retries": 2}
+
+
+# ----------------------------------------------------------------------------- utilidades
+def cleanup_states(run_dir: str) -> None:
+    d = Path(run_dir) / "states"
+    if d.exists():
+        n = len(list(d.glob("*.pt")))
+        shutil.rmtree(d)
+        print(f"{n} estados apagados de {run_dir}")
+
+
+def status() -> pd.DataFrame:
+    tasks = [json.loads(p.read_text()) for p in TASKS.glob("*.json")]
+    done = {p.stem for p in (Q / "done").glob("*.json")}
+    failed = {p.stem for p in (Q / "failed").glob("*.json")}
+    claimed = {p.name for p in (Q / "claims").iterdir()} if (Q / "claims").exists() else set()
+    gates = {"prereg": (REPO / "prereg" / "OSF_URL").exists(), "prereg_D": (REPO / "prereg" / "OSF_URL_D").exists()}
+    rows = []
+    for t in tasks:
+        st = ("feita" if t["id"] in done else "falhou" if t["id"] in failed else "rodando" if t["id"] in claimed
+              else "travada" if t.get("gate") and not gates.get(t["gate"]) else
+              "esperando dep." if not all(d in done for d in t.get("deps", [])) else "na fila")
+        rows.append({"etapa": t.get("stage", "?"), "estado": st})
+    df = pd.DataFrame(rows)
+    return df.pivot_table(index="etapa", columns="estado", aggfunc="size", fill_value=0) if len(df) else df
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cmd", choices=["init", "stage-C", "extra", "status", "cleanup-states", "retry"])
+    ap.add_argument("rest", nargs="*")
+    ap.add_argument("--force", action="store_true", help="reescreve tarefas que já existem")
+    a = ap.parse_args(argv)
+    if a.cmd == "status":
+        print(status().to_string())
+        return
+    if a.cmd == "cleanup-states":
+        cleanup_states(a.rest[0])
+        return
+    if a.cmd == "retry":  # devolve à fila tarefas que falharam (ids ou prefixos)
+        for p in (Q / "failed").glob("*.json"):
+            if any(p.stem.startswith(x) for x in a.rest):
+                p.unlink(); (Q / "attempts" / p.stem).unlink(missing_ok=True)
+                print("de volta à fila:", p.stem)
+        return
+    T = {"init": plan_init, "stage-C": plan_stage_c}.get(a.cmd, lambda: plan_extra(set(a.rest)))()
+    n = sum(write_task(t, a.force) for t in T)
+    print(f"{n} tarefas novas ({len(T) - n} já existiam). Por etapa: {dict(Counter(t['stage'] for t in T))}")
+
+
+if __name__ == "__main__":
+    main()
