@@ -184,3 +184,38 @@ def test_run_curto_grava_tudo_e_retoma_do_passo_exato(fake, tmp_path, monkeypatc
     assert z.name == "pos_noise0_s3_ep1" and np.load(z / "per_example.npz")["em_noisy"].shape == (5, 0)
     assert not {"train_ruidoso", "train_ruidoso_verdade"} & set(pd.read_parquet(z / "eval.parquet").grupo)
     assert pc.summarize(z)["t_mem"] is None
+
+
+def test_nome_do_ramo_de_remocao():
+    assert names.positive_id(0.2, 2, clean_from=4) == "pos_noise20_s2_off4"
+    assert names.positive_id(0.4, 5, epochs=50, clean_from=8) == "pos_noise40_s5_ep50_off8"
+
+
+def test_ordem_depois_da_remocao_so_tem_limpos_e_mesmo_tamanho():
+    clean = np.array([0, 2, 3, 7, 9])
+    o = pc.clean_order(3, 5, clean, 12)
+    assert len(o) == 12 and set(o) <= set(clean)
+    assert sorted(o[:5]) == sorted(clean) and sorted(o[5:10]) == sorted(clean)  # permutações completas seguidas
+    assert (o == pc.clean_order(3, 5, clean, 12)).all() and not (o == pc.clean_order(3, 6, clean, 12)).all()
+
+
+def test_remocao_tronco_igual_e_mesmos_passos(fake, tmp_path):
+    a = pc.main(_argv(tmp_path / "a", tmp_path / "data"))
+    b = pc.main(_argv(tmp_path / "b", tmp_path / "data") + ["--clean-from", "1"])
+    assert b.name == a.name + "_off1"
+    assert json.loads((b / "run.json").read_text())["args"]["clean_from"] == 1
+    ea, eb = (pd.read_parquet(d / "eval.parquet") for d in (a, b))
+    tronco = lambda ev: ev[ev.epoca <= 1].drop(columns="run_id").reset_index(drop=True)
+    pd.testing.assert_frame_equal(tronco(ea), tronco(eb))  # até a remoção, o mesmo run
+    assert not ea[ea.epoca > 1].valor.equals(eb[eb.epoca > 1].valor)
+    steps = lambda d: [json.loads(l)["step"] for l in open(d / "train_log.jsonl")]
+    assert steps(a) == steps(b)  # mesmo número de passos por época
+    s = pc.summarize(b)
+    assert s["clean_from"] == 1 and s["G"] >= 0 and pc.summarize(a)["clean_from"] is None
+
+
+def test_remocao_pede_ruido_e_epoca_valida(fake, tmp_path):
+    for extra, noise in ((["--clean-from", "1"], 0.0), (["--clean-from", "2"], 0.2), (["--clean-from", "0"], 0.2)):
+        with pytest.raises(SystemExit) as ex:
+            pc.main(_argv(tmp_path / "x", tmp_path / "data", noise=noise) + extra)
+        assert ex.value.code == 2

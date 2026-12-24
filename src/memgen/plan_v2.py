@@ -14,12 +14,14 @@ Etapas:
   C   escada de tamanho e de dados (LR de cada tamanho escolhido pela regra do piloto)
   D   lei de dose: ajuste no C, previsão de d* registrada, e as 2 condições de teste
   E   controle positivo (CIFAR-10 com rótulos ruidosos)
+  EB  teste de remoção do B no controle positivo (adicional, fora do pré-registro)
   F   Pythia e SFT real
 
 Uso (CPU, de qualquer nó):
   python -m memgen.plan_v2 init            S0, P, A, B (e limpeza dos estados do B)
   python -m memgen.plan_v2 stage-C         depois do P_LR: escolhe os LRs e cria C, fit-D e D
   python -m memgen.plan_v2 extra E F       E e F (quando os módulos existem)
+  python -m memgen.plan_v2 extra E-B       remoção no CIFAR-10 ruidoso (ramos sem ruído das épocas 2, 4 e 8)
   python -m memgen.plan_v2 status          resumo da fila por etapa
   python -m memgen.plan_v2 retry <prefixo>  devolve à fila as tarefas que falharam
   python -m memgen.plan_v2 cleanup-states <run_dir>   (tarefa do nó) apaga os estados de um run
@@ -247,6 +249,16 @@ def plan_extra(which: set[str]) -> list[dict]:
                           "args": ["--noise", noise, "--seed", s, "--out-root", "runs/v2/E"],
                           "run_dir": f"runs/v2/E/{positive_id(noise, s, 100)}", "mem_gb": 10, "deps": ["S0_pytest"],
                           "priority": PRIO["E"], "order": s, "retries": 1})
+    if "E-B" in which:  # adicional: o teste do B onde se sabe que o ruído causa a degradação; compara com o E
+        from memgen.names import positive_id
+        for noise in (0.2, 0.4):
+            for eb in B_BRANCH:
+                for s in SEEDS:
+                    T.append({"id": f"EB_noise{round(noise * 100)}_off{eb}_s{s}", "stage": "EB",
+                              "module": "memgen.positive_control",
+                              "args": ["--noise", noise, "--seed", s, "--clean-from", eb, "--out-root", "runs/v2/E_B"],
+                              "run_dir": f"runs/v2/E_B/{positive_id(noise, s, 100, eb)}", "mem_gb": 10,
+                              "deps": ["S0_pytest"], "priority": PRIO["E"], "order": s, "retries": 1})
     if "F" in which:  # SFT real (Gekhman): prepara os dados e roda o piloto de LR
         T.append({"id": "F_rsft_prepare", "stage": "F", "module": "memgen.real_sft",
                   "args": ["prepare", "--model", F_MODEL, "--out", "data/real_sft"],

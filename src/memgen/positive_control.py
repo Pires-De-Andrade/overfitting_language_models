@@ -17,13 +17,19 @@ batch 128, bf16 e channels_last. O conjunto inteiro fica no dispositivo como uin
 Como no grokking, as medidas são calculadas no próprio loop (a cada 1/4 de época até a época 10, depois a
 cada época, e na época 0) e gravadas em eval.parquet no formato longo das outras fases.
 
+Teste de remoção (--clean-from k; adicional, fora do pré-registro): o mesmo teste do Exp. B do LM, aqui
+onde se sabe que memorizar o ruído causa a degradação. Até a época k o run repete o do E com a mesma seed
+(mesma inicialização e mesma ordem; a GPU não reproduz bit a bit); da época k em diante os exemplos ruidosos saem do treino. Cada época
+mantém o número de passos do run original, completada com mais exemplos limpos (mesmo cômputo, para a
+diferença vir do conteúdo dos dados e não de menos passos). Os ruidosos continuam sendo medidos.
+
 Retomada (regra do cluster): state.pt é salvo ao fim de cada época. SIGUSR1 ou SIGTERM fazem o run salvar o
 estado no próximo passo (com o índice do passo dentro da época) e sair com código 99. Ao reiniciar, a ordem
 da época é refeita a partir de (seed, época) e o treino continua exatamente daquele passo.
 
 Uso:
     python -m memgen.positive_control --noise 0.2 --seed 2 [--epochs 100] [--out-root runs/positive]
-                                      [--data data/cifar10] [--device cuda]
+                                      [--data data/cifar10] [--device cuda] [--clean-from 4]
 
 Saída em <out-root>/<run_id>/:
     run.json          argumentos, hash do código, número de parâmetros, tamanhos e hiperparâmetros
@@ -146,6 +152,14 @@ def epoch_order(seed: int, epoch: int, n: int) -> np.ndarray:
     return np.random.default_rng([seed, epoch]).permutation(n)
 
 
+def clean_order(seed: int, epoch: int, clean: np.ndarray, n: int) -> np.ndarray:
+    """Ordem de uma época depois da remoção: só os índices em `clean`, em permutações seguidas até completar
+    n exemplos, para a época manter o número de passos do run original. Depende só de (seed, época)."""
+    g = np.random.default_rng([seed, epoch, 1])
+    k = math.ceil(n / len(clean))
+    return np.concatenate([clean[g.permutation(len(clean))] for _ in range(k)])[:n]
+
+
 # ----------------------------------------------------------------------------- modelo e treino
 def make_model() -> nn.Module:
     """ResNet-18 de CIFAR (He et al. 2016): entrada 3×3 com passo 1 e sem maxpool; o resto é o do torchvision."""
@@ -249,8 +263,9 @@ def trim_log(path: Path, step: int) -> None:
 
 # ----------------------------------------------------------------------------- run
 def run(noise: float, seed: int, epochs: int = POSITIVE_EPOCHS, out_root: str = "runs/positive",
-        data_root: str = "data/cifar10", device: str = "cuda", n_val: int | None = None) -> Path:
-    out = Path(out_root) / positive_id(noise, seed, epochs)
+        data_root: str = "data/cifar10", device: str = "cuda", n_val: int | None = None,
+        clean_from: int | None = None) -> Path:
+    out = Path(out_root) / positive_id(noise, seed, epochs, clean_from)
     out.mkdir(parents=True, exist_ok=True)
     # Uma cópia relançada antes de a anterior sair espera aqui e depois retoma do estado que ela salvou.
     with open(out / ".lock", "w") as lock:
@@ -259,11 +274,11 @@ def run(noise: float, seed: int, epochs: int = POSITIVE_EPOCHS, out_root: str = 
             (out / "state.pt").unlink(missing_ok=True)
             print(f"{out} já terminado")
             return out
-        return _train(out, noise, seed, epochs, out_root, data_root, device, n_val)
+        return _train(out, noise, seed, epochs, out_root, data_root, device, n_val, clean_from)
 
 
 def _train(out: Path, noise: float, seed: int, epochs: int, out_root: str, data_root: str, device: str,
-           n_val: int | None) -> Path:
+           n_val: int | None, clean_from: int | None = None) -> Path:
     rid, state_path = out.name, out / "state.pt"
     dev = torch.device(device)
     amp = dev.type == "cuda"
@@ -280,6 +295,7 @@ def _train(out: Path, noise: float, seed: int, epochs: int, out_root: str, data_
     noisy_info = {"idx_noisy": d["idx_train"][nz], "y_noisy": d["y_train"][nz], "y_true": d["y_true"][nz]}
     n_train = len(d["y_train"])
     n_steps = math.ceil(n_train / BATCH)  # o último lote da época pode ser menor
+    clean_idx = np.flatnonzero(~nz)
 
     torch.manual_seed(seed)  # inicialização: o modelo nasce na CPU, então é a mesma em CPU e GPU
     model = make_model().to(dev, memory_format=torch.channels_last)
@@ -287,7 +303,7 @@ def _train(out: Path, noise: float, seed: int, epochs: int, out_root: str, data_
 
     info = {"run_id": rid, "fase": "positive",
             "args": {"noise": noise, "seed": seed, "epochs": epochs, "out_root": str(out_root),
-                     "data_root": str(data_root), "device": device},
+                     "data_root": str(data_root), "device": device, "clean_from": clean_from},
             "git": git_hash(), "params": sum(p.numel() for p in model.parameters()),
             "n_train": n_train, "n_val": len(d["y_val"]), "n_test": len(d["y_test"]), "n_noisy": int(nz.sum()),
             "steps_per_epoch": n_steps,
@@ -333,7 +349,9 @@ def _train(out: Path, noise: float, seed: int, epochs: int, out_root: str, data_
 
     log = open(log_path, "a")
     for epoch in range(epoch0, epochs):
-        order = torch.from_numpy(epoch_order(seed, epoch, n_train)).to(dev)
+        removed = clean_from is not None and epoch >= clean_from
+        order = clean_order(seed, epoch, clean_idx, n_train) if removed else epoch_order(seed, epoch, n_train)
+        order = torch.from_numpy(order).to(dev)
         evs = eval_steps(n_steps, epoch)
         t_ep, n_img = time.time(), 0
         for i in range(i0 if epoch == epoch0 else 0, n_steps):
@@ -396,10 +414,12 @@ def summarize(run_dir: str | Path) -> dict:
     if (run_dir / "run.json").exists():
         a = json.loads((run_dir / "run.json").read_text())["args"]
         s.update({k: a[k] for k in ("noise", "seed", "epochs")})
+        s["clean_from"] = a.get("clean_from")
     s["last_epoch"] = float(vl.epoca.max())
     s["t_val_up2"] = times.t_val_up2(vl.epoca, vl.valor, strip=1.0)
     s["t_val"] = s["t_val_up2"]
     s["t_val_min"] = times.t_val_min(vl.epoca, vl.valor)
+    s["G"] = float(vl.valor.iloc[-1] - vl.valor.min())  # lacuna de overfitting: quanto a validação piorou do mínimo ao fim
     i = int(np.argmax(va.valor.to_numpy()))  # a primeira ocorrência do máximo
     s["t_val_acc"] = float(va.epoca.iloc[i])
     s["val_acc_max"], s["val_acc_last"] = float(va.valor.iloc[i]), float(va.valor.iloc[-1])
@@ -433,11 +453,15 @@ def main(argv=None) -> Path:
     ap.add_argument("--out-root", default="runs/positive")
     ap.add_argument("--data", default="data/cifar10")
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--clean-from", type=int, default=None,
+                    help="teste de remoção: tira os exemplos ruidosos do treino a partir desta época")
     a = ap.parse_args(argv)
     if not 0 <= a.noise < 1:
         ap.error("--noise deve estar em [0, 1)")
+    if a.clean_from is not None and not (a.noise > 0 and 1 <= a.clean_from < a.epochs):
+        ap.error("--clean-from pede --noise > 0 e uma época entre 1 e --epochs - 1")
     install_signal_handlers()
-    return run(a.noise, a.seed, a.epochs, a.out_root, a.data, a.device)
+    return run(a.noise, a.seed, a.epochs, a.out_root, a.data, a.device, clean_from=a.clean_from)
 
 
 if __name__ == "__main__":

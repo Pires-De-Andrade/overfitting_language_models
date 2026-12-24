@@ -43,10 +43,12 @@ def grok_id(wd: float, frac: float, seed: int, noise: float = 0.0, epochs: int =
 POSITIVE_EPOCHS = 100  # orçamento padrão do controle positivo (CIFAR-10 ruidoso); outro entra no nome como _ep<N>
 
 
-def positive_id(noise: float, seed: int, epochs: int = POSITIVE_EPOCHS) -> str:
-    """Controle positivo (Exp. E): o nível de ruído (em %) sempre entra no nome, inclusive o 0."""
+def positive_id(noise: float, seed: int, epochs: int = POSITIVE_EPOCHS, clean_from: int | None = None) -> str:
+    """Controle positivo (Exp. E): o nível de ruído (em %) sempre entra no nome, inclusive o 0. Um ramo com
+    os ruidosos removidos a partir da época k (teste de remoção) leva o sufixo _off<k>."""
     rid = f"pos_noise{round(noise * 100, 2):g}_s{seed}"
-    return rid + (f"_ep{epochs}" if epochs != POSITIVE_EPOCHS else "")
+    rid += f"_ep{epochs}" if epochs != POSITIVE_EPOCHS else ""
+    return rid + (f"_off{clean_from}" if clean_from is not None else "")
 
 
 def real_sft_id(model: str, frac: float, seed: int, lr: float, tag: str = "") -> str:

@@ -448,6 +448,58 @@ def exp_E() -> list[dict]:
     return R
 
 
+def exp_E_removal() -> list[dict]:
+    """Teste de remoção no controle positivo (adicional, fora do pré-registro): o B1 no CIFAR-10 ruidoso,
+    onde se sabe que memorizar os rótulos ruidosos causa a degradação. Esperado: remover muda a degradação.
+
+    Medida principal: log10 da razão entre a perda média de validação do ramo sem ruído, da época da remoção
+    ao fim, e a do run do E com a mesma seed na mesma janela. A medida do B1 (G = fim − mínimo) vai como
+    secundária: no CIFAR a perda volta a cair perto do fim (double descent), então G fica perto de 0 em
+    vários runs do E e não mede a degradação (docs/desvios_v2.md). O tronco (até a remoção) repete o run do
+    E com a mesma inicialização e a mesma ordem; a diferença na perda de validação na época da remoção mede
+    só o não determinismo da GPU."""
+    root_b, root_e = RESULTS / "runs" / "v2" / "E_B", RESULTS / "runs" / "v2" / "E"
+    if not (root_b.exists() and root_e.exists()):
+        return []
+    from memgen import positive_control as pc
+
+    def load(root: Path) -> pd.DataFrame:
+        rows = []
+        for d in sorted(root.iterdir()):
+            if (d / "DONE").exists():
+                s = pc.summarize(d)
+                ev = pd.read_parquet(d / "eval.parquet")
+                vl = ev[(ev.metrica == "perda") & (ev.grupo == "val")]
+                s["vl"] = pd.Series(vl.valor.to_numpy(), index=vl.epoca.round(4).to_numpy())
+                rows.append(s)
+        return pd.DataFrame(rows)
+
+    b, e = load(root_b), load(root_e)
+    if not len(b) or not len(e):
+        return []
+    R = []
+    for (noise, eb), g in b.groupby(["noise", "clean_from"]):
+        src = e[np.isclose(e.noise, noise)].set_index("seed")
+        br = g.set_index("seed")
+        post = lambda df: df.vl.map(lambda v: float(v[v.index >= eb].mean()))
+        lm = paired(np.log10(post(br)), np.log10(post(src)))
+        lg = paired(np.log10(br.G.clip(lower=1e-6)), np.log10(src.G.clip(lower=1e-6)))
+        acc = paired(br.test_acc_last, src.test_acc_last)
+        common = br.index.intersection(src.index)
+        tronco = max((abs(br.vl[k].get(round(float(eb), 4), np.nan) - src.vl[k].get(round(float(eb), 4), np.nan))
+                      for k in common), default=float("nan"))
+        R.append({"teste": f"E-B log10(perda média de validação sem ruído / com ruído, da remoção ao fim): "
+                           f"{noise:.0%} de rótulos ruidosos, remoção na época {eb:g}",
+                  "n": lm[3], "estimativa": lm[0], "ic90": (lm[1], lm[2]),
+                  "decisao": {"equivalente": "remover não muda a degradação", "diferente": "remover muda a degradação",
+                              "inconclusivo": "inconclusivo"}[tost_verdict(lm[1], lm[2])] if lm[3] >= 2 else "",
+                  "extra": ("primário" if math.isclose(eb, B_PRIMARY_EB) else "secundário") +
+                           f"; adicional; esperado: muda; G do B1 {lg[0]:+.3f} [{lg[1]:.3f}; {lg[2]:.3f}]; "
+                           f"Δ acurácia final no teste {acc[0]:+.3f} [{acc[1]:.3f}; {acc[2]:.3f}]; "
+                           f"tronco: |Δ perda val| na remoção ≤ {tronco:.3f}"})
+    return R
+
+
 # ----------------------------------------------------------------------------- Exp. F (exploratório)
 def exp_F() -> list[dict]:
     """SFT real (Gekhman): r por fração de Unknown e a queda nas Known do teste. Pythia: α da lei
@@ -540,7 +592,7 @@ def report() -> dict:
     tempos = pd.concat(tempos, ignore_index=True) if tempos else pd.DataFrame()
     R = {"A": exp_A(df) if len(df) else [], "A4": exp_A_cox(tempos[tempos.rho > 0]) if len(tempos) else [],
          "B": exp_B(df) if len(df) else [], "C": exp_C(df) if len(df) else [], "D": exp_D(df) if len(df) else [],
-         "E": exp_E(), "F": exp_F()}
+         "E": exp_E(), "E, remoção (adicional, fora do pré-registro)": exp_E_removal(), "F": exp_F()}
     md = ["# Resultados da v2 (plano main track)\n", f"Gerado em {time.strftime('%Y-%m-%d %H:%M')}. "
           f"Runs lidos: {len(df)}. Pré-registro: docs/preregistro_v2.md.\n"]
     for k, rows in R.items():
