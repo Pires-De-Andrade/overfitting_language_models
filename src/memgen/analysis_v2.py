@@ -452,8 +452,10 @@ def exp_E_removal() -> list[dict]:
     """Teste de remoção no controle positivo (adicional, fora do pré-registro): o B1 no CIFAR-10 ruidoso,
     onde se sabe que memorizar os rótulos ruidosos causa a degradação. Esperado: remover muda a degradação.
 
-    Medida principal: log10 da razão entre a perda média de validação do ramo sem ruído, da época da remoção
-    ao fim, e a do run do E com a mesma seed na mesma janela. A medida do B1 (G = fim − mínimo) vai como
+    Medida principal: log10 da razão entre a perda de validação mediana do ramo sem ruído, da época da remoção
+    ao fim, e a do run do E com a mesma seed na mesma janela. A mediana ignora os picos isolados de uma só
+    avaliação (perda de 13 a 147), que aparecem nos runs que ajustam dados limpos, inclusive no E sem ruído;
+    a média vai junto no relatório. A medida do B1 (G = fim − mínimo) vai como
     secundária: no CIFAR a perda volta a cair perto do fim (double descent), então G fica perto de 0 em
     vários runs do E e não mede a degradação (docs/desvios_v2.md). O tronco (até a remoção) repete o run do
     E com a mesma inicialização e a mesma ordem; a diferença na perda de validação na época da remoção mede
@@ -481,42 +483,199 @@ def exp_E_removal() -> list[dict]:
     for (noise, eb), g in b.groupby(["noise", "clean_from"]):
         src = e[np.isclose(e.noise, noise)].set_index("seed")
         br = g.set_index("seed")
-        post = lambda df: df.vl.map(lambda v: float(v[v.index >= eb].mean()))
-        lm = paired(np.log10(post(br)), np.log10(post(src)))
+        post = lambda df, f: df.vl.map(lambda v: float(f(v[v.index >= eb])))
+        lm = paired(np.log10(post(br, np.median)), np.log10(post(src, np.median)))
+        la = paired(np.log10(post(br, np.mean)), np.log10(post(src, np.mean)))
         lg = paired(np.log10(br.G.clip(lower=1e-6)), np.log10(src.G.clip(lower=1e-6)))
         acc = paired(br.test_acc_last, src.test_acc_last)
         common = br.index.intersection(src.index)
         tronco = max((abs(br.vl[k].get(round(float(eb), 4), np.nan) - src.vl[k].get(round(float(eb), 4), np.nan))
                       for k in common), default=float("nan"))
-        R.append({"teste": f"E-B log10(perda média de validação sem ruído / com ruído, da remoção ao fim): "
+        R.append({"teste": f"E-B log10(perda mediana de validação sem ruído / com ruído, da remoção ao fim): "
                            f"{noise:.0%} de rótulos ruidosos, remoção na época {eb:g}",
                   "n": lm[3], "estimativa": lm[0], "ic90": (lm[1], lm[2]),
                   "decisao": {"equivalente": "remover não muda a degradação", "diferente": "remover muda a degradação",
                               "inconclusivo": "inconclusivo"}[tost_verdict(lm[1], lm[2])] if lm[3] >= 2 else "",
                   "extra": ("primário" if math.isclose(eb, B_PRIMARY_EB) else "secundário") +
-                           f"; adicional; esperado: muda; G do B1 {lg[0]:+.3f} [{lg[1]:.3f}; {lg[2]:.3f}]; "
+                           f"; adicional; esperado: muda; com a média {la[0]:+.3f} [{la[1]:.3f}; {la[2]:.3f}]; "
+                           f"G do B1 {lg[0]:+.3f} [{lg[1]:.3f}; {lg[2]:.3f}]; "
                            f"Δ acurácia final no teste {acc[0]:+.3f} [{acc[1]:.3f}; {acc[2]:.3f}]; "
                            f"tronco: |Δ perda val| na remoção ≤ {tronco:.3f}"})
     return R
 
 
+def exp_F_removal(etapa_b: str = "F_B", etapa_f: str = "F", rotulo: str = "F-B") -> list[dict]:
+    """Teste de remoção no SFT real (F-B, exploratório; docs/desvios_v2.md): as Unknown saem do treino a partir
+    da época k, com o mesmo número de passos (completado com Known). Compara com o run do F com a mesma seed.
+
+    Medida principal (definida antes dos runs): Δ EM nas Known do teste no fim (ramo − run do F), pareada por
+    seed, IC 90%. "Recupera" se o IC fica acima de 0. A remoção na época 2 é a primária (entre t_val ≈ 1 e
+    t_mem ≈ 2,75 no F). Vão junto: a fração do dano recuperada (o dano é a diferença para o F com 0% de
+    Unknown), a medida do B1 (log10 da razão de G na perda do teste) e a do E-B (log10 da razão da perda
+    mediana do teste da remoção ao fim), as duas com ε, e as Unknown do treino ajustadas no fim."""
+    root_b, root_f = RESULTS / "runs" / "v2" / etapa_b, RESULTS / "runs" / "v2" / etapa_f
+    if not (root_b.exists() and root_f.exists()):
+        return []
+    from memgen import real_sft
+    from memgen.plan_v2 import SEEDS
+
+    def load(root: Path) -> pd.DataFrame:
+        rows = []
+        for d in sorted(root.glob("rsft_*")):
+            if not (d / "DONE").exists():
+                continue
+            s = real_sft.summarize(d)
+            if s["seed"] not in SEEDS:
+                continue
+            ev = pd.read_parquet(d / "eval.parquet")
+            tl = ev[(ev.metrica == "qa_perda") & (ev.grupo == "test")].sort_values("epoca")
+            s["tl"] = pd.Series(tl.valor.to_numpy(), index=tl.epoca.round(4).to_numpy())
+            s["G"] = float(tl.valor.iloc[-1] - tl.valor.min())
+            u = ev[(ev.metrica == "qa_em") & (ev.grupo == "train_U")].sort_values("epoca")
+            s["U_end"] = float(u.valor.iloc[-1]) if len(u) else float("nan")
+            rows.append(s)
+        return pd.DataFrame(rows)
+
+    b, f = load(root_b), load(root_f)
+    if not len(b) or not len(f):
+        return []
+    from memgen.plan_v2 import F_B_OFF
+    R = []
+    for (frac, k, lr), g in b.groupby(["frac", "clean_from", "lr"]):
+        same_lr = np.isclose(f.lr, lr)
+        base = f[np.isclose(f.frac, 0) & same_lr].set_index("seed")
+        src = f[np.isclose(f.frac, frac) & same_lr].set_index("seed")
+        br = g.set_index("seed")
+        dk = paired(br.em_test_K_end, src.em_test_K_end)
+        dano = paired(base.em_test_K_end, src.em_test_K_end)
+        rec = dk[0] / dano[0] if dano[0] > 0 else float("nan")
+        post = lambda df: df.tl.map(lambda v: float(np.median(v[v.index >= k])))
+        lm = paired(np.log10(post(br)), np.log10(post(src)))
+        lg = paired(np.log10(br.G.clip(lower=1e-6)), np.log10(src.G.clip(lower=1e-6)))
+        du = paired(br.U_end, src.U_end)
+        common = br.index.intersection(src.index)
+        tronco = max((abs(br.tl[i].get(round(float(k), 4), np.nan) - src.tl[i].get(round(float(k), 4), np.nan))
+                      for i in common), default=float("nan"))
+        dec = "" if dk[3] < 2 else ("remover recupera as Known" if dk[1] > 0 else
+                                    "remover piora as Known" if dk[2] < 0 else "inconclusivo")
+        R.append({"teste": f"{rotulo} Δ EM nas Known do teste no fim (sem Unknown − com Unknown): {frac:.0%} de "
+                           f"Unknown, remoção na época {k:g}, lr {lr:g}",
+                  "n": dk[3], "estimativa": dk[0], "ic90": (dk[1], dk[2]), "decisao": dec,
+                  "extra": ("primário" if k == F_B_OFF[1] else "secundário") +
+                           f"; adicional; esperado: recupera; fração do dano recuperada {rec:.2f} "
+                           f"(dano {dano[0]:.3f}); medida do B1 {lg[0]:+.3f} [{lg[1]:.3f}; {lg[2]:.3f}] "
+                           f"({tost_verdict(lg[1], lg[2]) if lg[3] >= 2 else ''}); medida do E-B {lm[0]:+.3f} "
+                           f"[{lm[1]:.3f}; {lm[2]:.3f}] ({tost_verdict(lm[1], lm[2]) if lm[3] >= 2 else ''}); "
+                           f"Δ Unknown do treino ajustadas no fim {du[0]:+.3f}; tronco: |Δ perda do teste| na "
+                           f"remoção ≤ {tronco:.3f}"})
+    return R
+
+
+def exp_B_knowledge(df: pd.DataFrame) -> list[dict]:
+    """B1 numa medida de conhecimento (exploratório, pós-hoc; docs/desvios_v2.md): Δ cloze das biografias de K
+    retidas no fim (ramo sem ruído − run do A com a mesma seed). Decidida depois de ver o F-B parcial, em que a
+    medida do B1 (G na perda) não acompanha o efeito que aparece na EM das Known."""
+    a, b = df[df.etapa == "A"], df[df.etapa == "B"]
+    if not len(b) or "k_extraivel_last" not in b:
+        return []
+    R = []
+    for (rho, d, eb), g in b.groupby(["rho", "doses", "off_from"]):
+        src = a[(a.tipo == "tokens") & (a.rho == rho) & (a.doses == d)].set_index("seed")
+        k = paired(g.set_index("seed").k_extraivel_last, src.k_extraivel_last)
+        R.append({"teste": f"B1-K Δ cloze das K retidas no fim (sem ruído − com ruído): ρ = {rho:.0%}, d = {d}, "
+                           f"remoção na época {eb:g}", "n": k[3], "estimativa": k[0], "ic90": (k[1], k[2]),
+                  "decisao": "exploratório", "extra": "pós-hoc; comparar com o F-B"})
+    return R
+
+
+def exp_W() -> list[dict]:
+    """Exp. W (exploratório; docs/desvios_v2.md): o núcleo do A (limpo, tokens com ρ = 10% e 30%, d = 1 e 16)
+    e do B (remoção na época 4 a partir de ρ = 10%) com texto da web (FineWeb-Edu) no lugar do TinyStories.
+    Mesmas análises e mesmas regras de decisão do A1, A2, A3 e B1."""
+    df = collect(("W_A", "W_B"))
+    if not len(df):
+        return []
+    df = df.assign(etapa=df.etapa.map({"W_A": "A", "W_B": "B"}))
+    R = exp_A(df) + exp_B(df)
+    for r in R:
+        r["teste"] = "W " + r["teste"]
+    return R
+
+
+def c_lr_check() -> list[dict]:
+    """C com o melhor LR do PX (CX, exploratório): t_val, PPL mínima e d* lado a lado com o C (mesmas seeds,
+    mesmas células). Pergunta: a lei de dose depende de o LR ter ficado na borda da grade?"""
+    root = RESULTS / "runs" / "v2" / "C_lrx"
+    if not root.exists():
+        return []
+    df = collect(("C", "C_lrx"))
+    if not len(df) or not (df.etapa == "C_lrx").any():
+        return []
+    R = []
+    for (size, N), g in df[df.etapa == "C_lrx"].groupby(["size", "N"], sort=False):
+        c = df[(df.etapa == "C") & (df["size"] == size) & (df.N == N)]
+        lado = []
+        for nome, x in (("C", c), ("CX", g)):
+            o = observed_dstar(x.assign(etapa="C")) if len(x) >= 2 else {}
+            ds = o.get("d_star")
+            lado.append(f"{nome} (lr {x.lr.iloc[0]:g}, n {len(x)}): PPL mín. {x.ppl_min.mean():.3f}, "
+                        f"t_val {x.t_val.astype(float).median():.2f}, d* {ds:.2f}" if ds is not None else
+                        f"{nome} (lr {x.lr.iloc[0]:g}, n {len(x)}): PPL mín. {x.ppl_min.mean():.3f}, sem d*")
+        R.append({"teste": f"CX d* com o LR do PX: {size}, {int(N // 1e6)}M", "n": len(g),
+                  "estimativa": observed_dstar(g.assign(etapa="C")).get("d_star") if len(g) >= 2 else None,
+                  "decisao": "exploratório", "extra": "; ".join(lado)})
+    return R
+
+
+def lr_extension() -> list[dict]:
+    """Piloto de LR estendido (exploratório): PPL mínima média (seeds 0 e 1) na grade registrada e em 2× e 4×
+    o maior LR dela. Não muda o LR do C, que segue a regra registrada; mede quão longe do ótimo ele ficou."""
+    from memgen import plan_v2 as pv
+    from memgen.names import robust_id
+    R = []
+    for size, grid in pv.LR_GRID.items():
+        lrs = [(lr, "pilotLR", "grade") for lr in grid] + \
+              [(round(grid[-1] * k, 10), "pilotLR_ext", "extensão") for k in pv.LR_EXT]
+        rows = []
+        for lr, root, origem in lrs:
+            v = [pv.ppl_min(RESULTS / "runs" / "v2" / root /
+                            robust_id(size, 5_000_000, pv.BASE["E"], lr, s, "tokens", pv.RHO_C, pv.DOSES_C))
+                 for s in pv.PILOT_SEEDS]
+            v = [x for x in v if x is not None]
+            if v:
+                rows.append((lr, origem, float(np.mean(v)), len(v)))
+        if not any(o == "extensão" for _, o, _, _ in rows):
+            continue
+        best = min(m for _, _, m, _ in rows)
+        grid_best = min((m for _, o, m, _ in rows if o == "grade"), default=float("nan"))
+        for lr, origem, m, n in rows:
+            R.append({"teste": f"PPL mínima média, {size}, lr {lr:g} ({origem})", "n": n, "estimativa": m,
+                      "decisao": "melhor" if m == best else "",
+                      "extra": f"{100 * (m / grid_best - 1):+.1f}% contra o melhor da grade"})
+    return R
+
+
 # ----------------------------------------------------------------------------- Exp. F (exploratório)
-def exp_F() -> list[dict]:
+def exp_F(etapa: str = "F", rotulo: str = "F") -> list[dict]:
     """SFT real (Gekhman): r por fração de Unknown e a queda nas Known do teste. Pythia: α da lei
-    t_mem ∝ d^-α com as duplicatas do Pile, por tamanho (AFT log-normal com censura intervalar)."""
-    root = RESULTS / "runs" / "v2" / "F"
+    t_mem ∝ d^-α com as duplicatas do Pile, por tamanho (AFT log-normal com censura intervalar).
+    exp_F("F2", "F2") faz o mesmo com o segundo modelo (runs/v2/F2)."""
+    root = RESULTS / "runs" / "v2" / etapa
     if not root.exists():
         return []
     R = []
     from memgen import real_sft
+    from memgen.plan_v2 import SEEDS
     rows = [real_sft.summarize(d) for d in sorted(root.glob("rsft_*")) if (d / "DONE").exists()]
+    rows = [r for r in rows if r["seed"] in SEEDS]  # o piloto (seed 0) grava no mesmo diretório e fica de fora
     if rows:
         df = pd.DataFrame(rows)
         for (lr, frac), g in df.groupby(["lr", "frac"]):
             r = g["r"].dropna()
             if len(r) >= 2:
                 m, lo, hi = t_ci(r)
-                R.append({"teste": f"F SFT real, {frac:.0%} Unknown, lr {lr:g}: r", "n": len(r), "estimativa": m,
+                R.append({"teste": f"{rotulo} SFT real ({g['model'].iloc[0]}), {frac:.0%} Unknown, lr {lr:g}: r",
+                          "n": len(r), "estimativa": m,
                           "ic90": (lo, hi), "decisao": tost_verdict(lo, hi),
                           "extra": f"{len(g) - len(r)} censurados; queda nas Known do teste "
                                    f"{g['drop_test_K'].mean():.3f}"})
@@ -592,7 +751,12 @@ def report() -> dict:
     tempos = pd.concat(tempos, ignore_index=True) if tempos else pd.DataFrame()
     R = {"A": exp_A(df) if len(df) else [], "A4": exp_A_cox(tempos[tempos.rho > 0]) if len(tempos) else [],
          "B": exp_B(df) if len(df) else [], "C": exp_C(df) if len(df) else [], "D": exp_D(df) if len(df) else [],
-         "E": exp_E(), "E, remoção (adicional, fora do pré-registro)": exp_E_removal(), "F": exp_F()}
+         "E": exp_E(), "E, remoção (adicional, fora do pré-registro)": exp_E_removal(),
+         "P, LR acima da grade (exploratório)": lr_extension(), "C com o LR do PX (exploratório)": c_lr_check(),
+         "F": exp_F(), "F, remoção das Unknown (adicional, fora do pré-registro)": exp_F_removal(),
+         "B, medida de conhecimento (exploratório, pós-hoc)": exp_B_knowledge(df) if len(df) else [],
+         "W, texto da web (exploratório)": exp_W(),
+         "F2, segundo modelo no SFT real (exploratório)": exp_F("F2", "F2") + exp_F_removal("F2_B", "F2", "F2-B")}
     md = ["# Resultados da v2 (plano main track)\n", f"Gerado em {time.strftime('%Y-%m-%d %H:%M')}. "
           f"Runs lidos: {len(df)}. Pré-registro: docs/preregistro_v2.md.\n"]
     for k, rows in R.items():

@@ -46,6 +46,10 @@ Passo 2, train:
     perguntas de treino (Known e Unknown; "ajustada" = a resposta gulosa é a do treino). EM em passada
     única: a geração gulosa reproduz a resposta (com o EOS) se e só se o argmax em cada posição da
     resposta é o token certo. No teste também a EM com geração de verdade e normalização (qa_em_gen).
+  - Teste de remoção (--clean-from k, exploratório): até a época k o run repete o da mesma seed (mesma
+    inicialização e mesma ordem; a GPU não reproduz bit a bit). Da época k em diante, as Unknown saem do
+    treino. Cada época mantém o número de passos, completado com mais Known, para a diferença vir do
+    conteúdo dos dados e não de menos passos. O run_id ganha o sufixo _off<k>.
   - Retomável e preemptível: estado (modelo, otimizador, posição na época e avaliações) salvo em
     state.pt ao fim de cada época e ao receber SIGUSR1/SIGTERM (no próximo passo; depois sai com 99).
     A ordem dos dados é refeita a partir de (seed, época). O estado some quando o DONE é escrito.
@@ -840,6 +844,8 @@ FINGERPRINT_ARGS = ("model", "revision", "frac_unknown", "seed", "lr", "n_train"
 def fingerprint(a, data_dir: Path) -> dict:
     """O que define um run: se mudar, não dá para retomar do estado salvo."""
     fp = {k: getattr(a, k) for k in FINGERPRINT_ARGS}
+    if getattr(a, "clean_from", None) is not None:
+        fp["clean_from"] = a.clean_from
     fp["data_sha256"] = {s: sha256_file(data_dir / f"{s}.jsonl") for s in SPLITS}
     return fp
 
@@ -857,6 +863,19 @@ def save_state(path: Path, model, opt, epoch: int, i: int, step: int, rec: dict,
     os.replace(tmp, path)
 
 
+def run_tag(a) -> str:
+    """Sufixo do run_id: o --tag, ou off<k> no teste de remoção."""
+    k = getattr(a, "clean_from", None)
+    return a.tag or (f"off{k}" if k is not None else "")
+
+
+def known_order(seed: int, epoch: int, known: np.ndarray, n: int) -> np.ndarray:
+    """Ordem de uma época depois da remoção: só Known, em permutações seguidas até somar n exemplos."""
+    g = np.random.default_rng([seed, epoch, 1])
+    k = math.ceil(n / len(known))
+    return np.concatenate([known[g.permutation(len(known))] for _ in range(k)])[:n]
+
+
 def train(a, on_step=None) -> Path:
     """Um run de SFT. on_step(passo) é chamado a cada passo (só para os testes)."""
     old_handlers = _install_handlers()
@@ -872,7 +891,9 @@ def _train(a, on_step) -> Path:
     data_dir = resolve_data_dir(a.data, a.model)
     pool, dev_items, test = (read_jsonl(data_dir / f"{s}.jsonl") for s in ("train", "dev", "test"))
     items = select_train(pool, a.frac_unknown, a.n_train, a.data_seed, a.max_frac)
-    rid = real_sft_id(a.model, a.frac_unknown, a.seed, a.lr, a.tag)
+    rid = real_sft_id(a.model, a.frac_unknown, a.seed, a.lr, run_tag(a))
+    clean_from = getattr(a, "clean_from", None)
+    known = np.flatnonzero([x["known"] for x in items])
     out = Path(a.out_root) / rid
     if (out / "DONE").exists():
         print(f"{out} já terminado; nada a fazer", flush=True)
@@ -966,7 +987,10 @@ def _train(a, on_step) -> Path:
     logf = open(log_p, "a")
     model.train()
     for epoch in range(epoch0, a.epochs):
-        order = np.random.default_rng([a.seed, epoch]).permutation(n)  # a seed do run só decide a ordem
+        if clean_from is not None and epoch >= clean_from:  # teste de remoção: só Known, mesmo número de passos
+            order = known_order(a.seed, epoch, known, n)
+        else:
+            order = np.random.default_rng([a.seed, epoch]).permutation(n)  # a seed do run só decide a ordem
         pts = eval_points(n_steps, epoch, a.dense_until, a.evals_per_epoch)
         t_ep = time.time()
         for i in range(i0 if epoch == epoch0 else 0, n_steps):
@@ -1063,6 +1087,7 @@ def summarize(run_dir: str | Path) -> dict:
     emk_tval, emk_end = _at(e_tk, v_tk, t_val), _at(e_tk, v_tk, t_end)
     return {
         "run_id": info["run_id"], "model": a["model"], "frac": a["frac_unknown"], "seed": a["seed"], "lr": a["lr"],
+        "clean_from": a.get("clean_from"),
         "n_train": info["n_train"], "n_U": info["n_U"], "epochs": a["epochs"], "T": T,
         "done": (run_dir / "DONE").exists(),
         "t_val": t_val, "t_val_up2": t_val_up2, "t_val_gen": t_val_gen, "t_val_dev": t_val_dev,
@@ -1130,6 +1155,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--log-every", type=int, default=10)
     t.add_argument("--out-root", default="runs/real_sft")
     t.add_argument("--tag", default="")
+    t.add_argument("--clean-from", type=int, default=None,
+                   help="teste de remoção: as Unknown saem do treino a partir desta época (exploratório)")
     t.add_argument("--device", default="auto")
 
     s = sub.add_parser("summarize", help="t_val, t_mem e r de runs prontos")
@@ -1150,6 +1177,8 @@ def main(argv=None, on_step=None):
         finally:
             _restore_handlers(old)
     if a.cmd == "train":
+        if a.clean_from is not None and not (a.frac_unknown > 0 and 1 <= a.clean_from < a.epochs):
+            build_parser().error("--clean-from pede --frac-unknown > 0 e 1 <= k < --epochs")
         return train(a, on_step)
     rows = [summarize(r) for r in a.runs if (Path(r) / "eval.parquet").exists()]
     df = pd.DataFrame(rows)

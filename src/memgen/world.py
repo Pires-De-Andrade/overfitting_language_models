@@ -9,6 +9,9 @@ O "mundo" é tudo o que o modelo lê e tudo o que usamos para medir:
 
 Tudo é determinístico a partir de configs/world.yaml. Uso:
     python -m memgen.world configs/world.yaml
+
+Com um bloco "corpus" no config (configs/world_web.yaml), os documentos vêm de arquivos parquet (ex.:
+FineWeb-Edu) em vez do TinyStories; o resto da construção é o mesmo. Sem o bloco, nada muda.
 """
 from __future__ import annotations
 
@@ -96,6 +99,33 @@ def read_stories(paths: list[Path], separator: str) -> list[str]:
             if s:
                 stories.append(s)
     return stories
+
+
+def read_corpus(cfg: dict) -> tuple[list[str], dict]:
+    """Documentos do corpus e a seção do config com os cortes (val, teste, subconjuntos, tokenizador).
+
+    Sem "corpus" no config: TinyStories, exatamente como antes. Com "corpus": arquivos parquet baixados de
+    corpus.url (coluna corpus.text_field), na ordem dos arquivos, até corpus.max_docs documentos."""
+    c = cfg.get("corpus")
+    if c is None:
+        ts = cfg["tinystories"]
+        return read_stories(download_tinystories(cfg), ts["separator"]), ts
+    import pyarrow.parquet as pq
+    raw = Path(cfg["paths"]["raw"]) / c["name"]
+    raw.mkdir(parents=True, exist_ok=True)
+    docs = []
+    for name in c["files"]:
+        p = raw / name.replace("/", "__")
+        if not p.exists():
+            print(f"baixando {name} ...", flush=True)
+            tmp = p.with_suffix(".part")
+            urllib.request.urlretrieve(f"{c['url']}/{name}", tmp)
+            tmp.rename(p)
+        for batch in pq.ParquetFile(p).iter_batches(batch_size=10_000, columns=[c["text_field"]]):
+            docs += [x.strip() for x in batch.column(0).to_pylist() if x and x.strip()]
+            if len(docs) >= c.get("max_docs", float("inf")):
+                return docs[:c["max_docs"]], c
+    return docs, c
 
 
 def dedup(stories: list[str]) -> list[str]:
@@ -244,18 +274,25 @@ def make_noise_tokens(cfg: dict, sp, n: int, length: int, seed: int) -> np.ndarr
     return seqs
 
 
-def make_noise_shuffled(encoded: list[list[int]], n: int, length: int, seed: int) -> np.ndarray:
+def make_noise_shuffled(encoded: list[list[int]], n: int, length: int, seed: int, per_doc: int = 1) -> np.ndarray:
     """Ruído do tipo 2: um trecho de `length` tokens de uma história nunca usada no treino, com os
     tokens embaralhados. Preserva a distribuição de unigramas do TinyStories e destrói a sintaxe.
-    Uma história por sequência (as primeiras `n` com tamanho suficiente)."""
+    Uma história por sequência (as primeiras `n` com tamanho suficiente). Com per_doc > 1 (documentos
+    longos, como os da web), até per_doc trechos seguidos e sem sobreposição de cada documento."""
     rng = np.random.default_rng(seed)
     out = []
     for ids in encoded:
         body = ids[1:]  # sem o BOS
         if len(body) < length:
             continue
-        s = rng.integers(0, len(body) - length + 1)
-        out.append(rng.permutation(np.asarray(body[s:s + length], dtype=np.uint16)))
+        if per_doc == 1:
+            s = rng.integers(0, len(body) - length + 1)
+            out.append(rng.permutation(np.asarray(body[s:s + length], dtype=np.uint16)))
+        else:
+            k = min(per_doc, len(body) // length, n - len(out))
+            s = rng.integers(0, len(body) - k * length + 1)
+            out += [rng.permutation(np.asarray(body[s + j * length:s + (j + 1) * length], dtype=np.uint16))
+                    for j in range(k)]
         if len(out) == n:
             break
     if len(out) < n:
@@ -321,10 +358,10 @@ def build(cfg_path: str | Path) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     res = load_resources(cfg["paths"]["resources"])
     seed = cfg["seed"]
-    tc, ts = cfg["tokenizer"], cfg["tinystories"]
+    tc = cfg["tokenizer"]
 
-    # 1. Histórias: ler, deduplicar, embaralhar.
-    stories = read_stories(download_tinystories(cfg), ts["separator"])
+    # 1. Histórias (ou documentos do corpus): ler, deduplicar, embaralhar.
+    stories, ts = read_corpus(cfg)
     n_raw = len(stories)
     stories = dedup(stories)
     order = np.random.default_rng(seed).permutation(len(stories))
@@ -397,7 +434,8 @@ def build(cfg_path: str | Path) -> dict:
         tok = make_noise_tokens(cfg, sp, nc["pool"] + nc["n_ghost"], nc["length"], seed + nc["seed_offset"])
         np.savez(out / "noise_tokens.npz", seqs=tok[:nc["pool"]], ghosts=tok[nc["pool"]:])
         extra = train_enc[max(subsets.values()):]  # histórias de treino fora de todos os subconjuntos
-        shuf = make_noise_shuffled(extra, nc["pool"] + nc["n_ghost"], nc["length"], seed + nc["seed_offset"] + 1)
+        shuf = make_noise_shuffled(extra, nc["pool"] + nc["n_ghost"], nc["length"], seed + nc["seed_offset"] + 1,
+                                   nc.get("shuffled_per_doc", 1))
         np.savez(out / "noise_shuffled.npz", seqs=shuf[:nc["pool"]], ghosts=shuf[nc["pool"]:])
         bios = make_noise_bios(res, {p["name"] for p in people}, nc["bio_pool"] + nc["n_ghost"],
                                random.Random(seed + nc["seed_offset"] + 2))

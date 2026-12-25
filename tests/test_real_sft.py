@@ -384,3 +384,37 @@ def test_ponta_a_ponta_em_cpu_com_preempcao_e_retomada(tiny, tmp_path):
     with pytest.raises(SystemExit) as e:
         rs.main(train_args(tiny, tmp_path / "data", c, **{"--epochs": "7"}))
     assert e.value.code != rs.PREEMPTED
+
+
+# ----------------------------------------------------------------------------- teste de remoção (F-B)
+def test_ordem_depois_da_remocao_so_tem_known_e_mesmo_tamanho():
+    known = np.array([0, 2, 5, 7, 9])
+    o = rs.known_order(3, 4, known, 12)
+    assert len(o) == 12 and set(o) <= set(known)
+    assert np.bincount(o, minlength=10)[known].min() >= 2  # 12 posições, 5 Known: cada uma ao menos 2 vezes
+    assert (o == rs.known_order(3, 4, known, 12)).all() and not (o == rs.known_order(3, 5, known, 12)).all()
+
+
+def test_remocao_sft_tronco_igual_e_mesmos_passos(tiny, tmp_path):
+    fake_data(tmp_path / "data")
+    a = rs.main(train_args(tiny, tmp_path / "data", tmp_path / "A", **{"--epochs": "4"}))
+    b = rs.main(train_args(tiny, tmp_path / "data", tmp_path / "B", **{"--epochs": "4", "--clean-from": "2"}))
+    assert b.name == real_sft_id(tiny, 0.5, 3, 1e-2) + "_off2"
+    info = json.loads((b / "run.json").read_text())
+    assert info["args"]["clean_from"] == 2 and info["fingerprint"]["clean_from"] == 2
+    la, lb = (rs.read_jsonl(x / "train_log.jsonl") for x in (a, b))
+    assert [r["step"] for r in la] == [r["step"] for r in lb]  # mesmo número de passos
+    ea, eb = (pd.read_parquet(x / "eval.parquet") for x in (a, b))
+    tronco = lambda e: e[e.epoca <= 2].sort_values(["epoca", "metrica", "grupo"])["valor"].to_numpy()
+    np.testing.assert_allclose(tronco(ea), tronco(eb), atol=1e-6)  # em CPU o tronco é idêntico
+    depois = lambda e: e[(e.epoca > 2) & (e.metrica == "qa_perda") & (e.grupo == "train_U")]["valor"].to_numpy()
+    assert not np.allclose(depois(ea), depois(eb))  # e depois da remoção os runs se separam
+    assert rs.summarize(b)["clean_from"] == 2 and rs.summarize(a)["clean_from"] is None
+
+
+@pytest.mark.parametrize("kw", [{"--frac-unknown": "0", "--clean-from": "2"}, {"--clean-from": "6"},
+                                {"--clean-from": "0"}])
+def test_remocao_sft_pede_unknown_e_epoca_valida(tiny, tmp_path, kw):
+    with pytest.raises(SystemExit) as e:
+        rs.main(train_args(tiny, tmp_path / "data", tmp_path / "A", **kw))
+    assert e.value.code == 2

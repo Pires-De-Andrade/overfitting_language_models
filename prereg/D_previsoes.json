@@ -1,0 +1,29 @@
+{
+ "criado_em": "2026-12-25 14:57:10",
+ "n_runs_C": 60,
+ "lei": {
+  "alpha": 0.9634524828926762,
+  "beta": 0.1192931047723671,
+  "gamma": 0.5255777091145585,
+  "c": 10.92378007077084
+ },
+ "previsoes": {
+  "25M_40M": {
+   "d_star": 5.377370349034322,
+   "pi90": [
+    5.245209165330049,
+    5.5253864621979725
+   ],
+   "B_ok": 500
+  },
+  "150M_20M": {
+   "d_star": 3.4696883155833467,
+   "pi90": [
+    3.4142789134731024,
+    3.5244710004221256
+   ],
+   "B_ok": 500
+  }
+ },
+ "regra": "confirmado se o d* observado (AFT log-normal nos 5 runs da condi\u00e7\u00e3o) cair no intervalo de 90%; crit\u00e9rio secund\u00e1rio: |log2(d*_obs / d*_prev)| <= 1"
+}

@@ -15,6 +15,10 @@ Etapas:
   D   lei de dose: ajuste no C, previsão de d* registrada, e as 2 condições de teste
   E   controle positivo (CIFAR-10 com rótulos ruidosos)
   EB  teste de remoção do B no controle positivo (adicional, fora do pré-registro)
+  PX  piloto de LR estendido: 2× e 4× o maior LR da grade (exploratório; não muda o LR do C)
+  CX  parte do C com o melhor LR do PX (exploratório: a lei de dose depende do LR?)
+  FB  teste de remoção no SFT real: as Unknown saem do treino a partir da época k (exploratório)
+  W   A1, A3 e B1 com texto da web (FineWeb-Edu) no lugar do TinyStories (exploratório)
   F   Pythia e SFT real
 
 Uso (CPU, de qualquer nó):
@@ -22,6 +26,10 @@ Uso (CPU, de qualquer nó):
   python -m memgen.plan_v2 stage-C         depois do P_LR: escolhe os LRs e cria C, fit-D e D
   python -m memgen.plan_v2 extra E F       E e F (quando os módulos existem)
   python -m memgen.plan_v2 extra E-B       remoção no CIFAR-10 ruidoso (ramos sem ruído das épocas 2, 4 e 8)
+  python -m memgen.plan_v2 extra P-LRx     piloto de LR estendido acima da grade (exploratório)
+  python -m memgen.plan_v2 extra C-LRx     parte do C com o melhor LR do PX (exploratório)
+  python -m memgen.plan_v2 extra F-B       remoção das Unknown no SFT real (exploratório)
+  python -m memgen.plan_v2 extra W         mundo com texto da web e o núcleo do A e do B nele (exploratório)
   python -m memgen.plan_v2 status          resumo da fila por etapa
   python -m memgen.plan_v2 retry <prefixo>  devolve à fila as tarefas que falharam
   python -m memgen.plan_v2 cleanup-states <run_dir>   (tarefa do nó) apaga os estados de um run
@@ -65,8 +73,13 @@ DATA_C = (5_000_000, 20_000_000, 80_000_000)
 D_TEST = [("25M", 40_000_000), ("150M", 20_000_000)]      # fora do ajuste da lei de dose
 LR_GRID = {"6M": (7e-4, 1.4e-3, 2.8e-3), "25M": (4e-4, 8e-4, 1.6e-3), "85M": (2.5e-4, 5e-4, 1e-3),
            "150M": (2.5e-4, 5e-4, 1e-3), "300M": (2e-4, 4e-4, 8e-4)}  # ~1/d_model, passos de 2×
+LR_EXT = (2, 4)                                           # piloto estendido: múltiplos do maior LR da grade
+C_LRX = {"25M": 6.4e-3, "85M": 4e-3, "300M": 1.6e-3}       # melhor PPL mínima média do PX (grade + extensão)
+WEB_CFG = "configs/pretrain_web.yaml"                     # Exp. W: o mesmo pré-treino com texto da web
+W_RHOS, W_DOSES, W_BRANCH, W_B_RHO = (0.10, 0.30), (1, 16), (4,), 0.10
+C_LRX_DATA = {"25M": (5_000_000, 20_000_000), "85M": (5_000_000, 20_000_000), "300M": (5_000_000,)}
 LR_TOL = 0.02                                             # regra da v1: maior LR a 2% da melhor PPL
-MEM_GB = {"6M": 8, "25M": 14, "85M": 24, "150M": 34, "300M": 40}
+MEM_GB = {"6M": 8, "25M": 14, "85M": 32, "150M": 34, "300M": 40}
 MICRO = {"300M": 64}
 EXCLUSIVE = {"150M", "300M"}
 PRIO = {"S0": 1000, "P": 500, "E": 400, "A": 300, "B": 250, "C": 200, "D": 150, "F": 100}
@@ -87,9 +100,11 @@ def write_task(t: dict, force: bool = False) -> bool:
 def pt_task(tid: str, stage: str, root: str, size: str, subset: int, E: int, lr: float, seed: int, epochs: int,
             noise: str = "none", rho: float = 0.0, doses=(1,), off_from: float | None = None,
             init_state: str | None = None, save_state_at=(), deps=(), gate: str | None = None,
-            affinity: str | None = None, order: int = 0) -> dict:
+            affinity: str | None = None, order: int = 0, config: str | None = None) -> dict:
     args = ["--size", size, "--subset", subset, "--E", E, "--lr", lr, "--seed", seed, "--epochs", epochs,
             "--no-canaries", "--compile", "--eval-inline", "--cloze", "lite", "--bios-val", "--out-root", root]
+    if config:
+        args += ["--config", config]
     if noise != "none":
         args += ["--noise", noise, "--rho", rho, "--doses", *doses]
     if off_from is not None:
@@ -259,6 +274,79 @@ def plan_extra(which: set[str]) -> list[dict]:
                               "args": ["--noise", noise, "--seed", s, "--clean-from", eb, "--out-root", "runs/v2/E_B"],
                               "run_dir": f"runs/v2/E_B/{positive_id(noise, s, 100, eb)}", "mem_gb": 10,
                               "deps": ["S0_pytest"], "priority": PRIO["E"], "order": s, "retries": 1})
+    if "P-LRx" in which:  # exploratório: o LR escolhido ficou na borda da grade em todos os tamanhos
+        for size, grid in LR_GRID.items():
+            for k in LR_EXT:
+                lr = round(grid[-1] * k, 10)
+                for s in PILOT_SEEDS:
+                    t = pt_task(f"PX_LR_{size}_lr{lr:g}_s{s}", "P", "runs/v2/pilotLR_ext", size, 5_000_000, BASE["E"],
+                                lr, s, EPOCHS_C, "tokens", RHO_C, DOSES_C, deps=["S0_pytest"], order=-MEM_GB[size])
+                    t.update(stage="PX", priority=PRIO["C"] + 10)  # logo antes do C, para a resposta vir cedo
+                    T.append(t)
+    if "C-LRx" in which:  # exploratório: o C com o melhor LR do PX, nas células baratas da grade
+        for size, lr in C_LRX.items():
+            for N in C_LRX_DATA[size]:
+                for s in SEEDS:
+                    cost = {"25M": 4, "85M": 14, "300M": 50}[size] * N / 5e6
+                    t = pt_task(f"CX_{size}_{N // 1_000_000}M_s{s}", "C", "runs/v2/C_lrx", size, N, BASE["E"], lr, s,
+                                EPOCHS_C, "tokens", RHO_C, DOSES_C, deps=["S0_pytest"], order=int(-cost * 10) + s)
+                    t.update(stage="CX", priority=PRIO["D"] - 10)  # abaixo do D, para não atrasá-lo
+                    T.append(t)
+    if "W" in which:  # exploratório: o núcleo do A e do B com texto da web, mesmo modelo, LR e tokenizador
+        prio = PRIO["D"] - 6
+        T.append({"id": "W_world", "stage": "W", "module": "memgen.world", "args": ["configs/world_web.yaml"],
+                  "run_dir": None, "mem_gb": 0, "deps": ["S0_pytest"], "priority": prio, "retries": 1})
+        b = BASE
+        for s in SEEDS:
+            runs = [(f"W_clean_s{s}", "none", 0.0, (1,))]
+            runs += [(f"W_tokens_r{rho_tag(r)}_d{d}_s{s}", "tokens", r, (d,)) for r in W_RHOS for d in W_DOSES]
+            for tid, kind, rho, doses in runs:
+                src = kind == "tokens" and math.isclose(rho, W_B_RHO)
+                t = pt_task(tid, "A", "runs/v2/W_A", b["size"], b["subset"], b["E"], b["lr"], s, EPOCHS_A, kind, rho,
+                            doses, save_state_at=W_BRANCH if src else (), deps=["W_world"], affinity="W_world",
+                            order=s * 100 + (0 if src else 1), config=WEB_CFG)
+                t.update(stage="W", priority=prio)
+                T.append(t)
+                if not src:
+                    continue
+                branches = []
+                for eb in W_BRANCH:
+                    bt = pt_task(f"W_B_r{rho_tag(rho)}_d{doses[0]}_off{eb}_s{s}", "B", "runs/v2/W_B", b["size"],
+                                 b["subset"], b["E"], b["lr"], s, EPOCHS_A, "tokens", rho, doses, off_from=eb,
+                                 init_state=f"{t['run_dir']}/states/ep{eb:06.2f}.pt", deps=[tid], affinity=tid,
+                                 order=s * 100, config=WEB_CFG)
+                    bt.update(stage="W", priority=prio)
+                    T.append(bt)
+                    branches.append(bt["id"])
+                T.append({"id": f"W_cleanup_{tid}", "stage": "W", "module": "memgen.plan_v2",
+                          "args": ["cleanup-states", t["run_dir"]], "run_dir": None, "mem_gb": 0, "deps": branches,
+                          "affinity": tid, "priority": prio - 1, "retries": 1})
+    if "F2" in which:  # exploratório: o F com um segundo modelo; o LR sai do piloto pela mesma regra do F
+        prio = PRIO["F"] + 20
+        T.append({"id": "F2_prepare", "stage": "F2", "module": "memgen.real_sft",
+                  "args": ["prepare", "--model", F2_MODEL, "--out", "data/real_sft"],
+                  "run_dir": f"data/real_sft/{F2_MODEL.replace('/', '__')}", "mem_gb": F2_MEM, "deps": ["S0_pytest"],
+                  "priority": prio, "retries": 2})
+        for lr in F_LRS:
+            t = _rsft_task(0.5, PILOT_SEEDS[0], lr, "F2P", root="runs/v2/F2", model=F2_MODEL, prepare="F2_prepare",
+                           mem_gb=F2_MEM, state_every=50)
+            t.update(stage="F2", priority=prio)
+            T.append(t)
+    if "F2-main" in which:  # plan_v2 extra F2-main <lr>: grade do F e ramos do F-B (k = 2) com o segundo modelo
+        lr = float(next(x for x in which if x[0].isdigit()))
+        prio = PRIO["F"] + 20
+        for f in F_FRACS:
+            for s in SEEDS:
+                t = _rsft_task(f, s, lr, "F2", root="runs/v2/F2", model=F2_MODEL, prepare="F2_prepare",
+                               mem_gb=F2_MEM, state_every=50)
+                t.update(priority=prio)
+                T.append(t)
+        for f in F2_FRACS_B:
+            for s in SEEDS:
+                t = _rsft_task(f, s, lr, "F2B", clean_from=F_B_OFF[1], root="runs/v2/F2_B", model=F2_MODEL,
+                               prepare="F2_prepare", mem_gb=F2_MEM)
+                t.update(stage="F2", priority=prio - 1)
+                T.append(t)
     if "F" in which:  # SFT real (Gekhman): prepara os dados e roda o piloto de LR
         T.append({"id": "F_rsft_prepare", "stage": "F", "module": "memgen.real_sft",
                   "args": ["prepare", "--model", F_MODEL, "--out", "data/real_sft"],
@@ -277,22 +365,37 @@ def plan_extra(which: set[str]) -> list[dict]:
     if "F-main" in which:  # grade principal, com o LR escolhido no piloto: plan_v2 extra F-main <lr>
         lr = float(next(x for x in which if x[0].isdigit()))
         T += [_rsft_task(f, s, lr, "F") for f in F_FRACS for s in SEEDS]
+    if "F-B" in which:  # exploratório: as Unknown saem do treino a partir da época k (teste de remoção num LM)
+        for k in F_B_OFF:
+            for f in F_FRACS[1:]:
+                for s in SEEDS:
+                    t = _rsft_task(f, s, F_LR_MAIN, "F", clean_from=k, root="runs/v2/F_B")
+                    t.update(id=f"FB_{t['id'].removeprefix('F_')}", stage="FB", priority=PRIO["D"] - 5)
+                    T.append(t)
     return T
 
 
 F_MODEL = "Qwen/Qwen2.5-0.5B"
 F_FRACS = (0.0, 0.25, 0.5, 0.75)
 F_LRS = (1e-5, 3e-5)
+F2_MODEL = "HuggingFaceTB/SmolLM2-1.7B"                   # F2: segundo modelo, de outra família (Llama)
+F2_MEM, F2_FRACS_B = 40, (0.5, 0.75)
+F_LR_MAIN = 1e-5                                           # o escolhido pela regra do piloto (desvios, 24/12)
+F_B_OFF = (1, 2, 4)                                        # épocas da remoção no F-B; a 2 é a primária
 
 
-def _rsft_task(frac: float, seed: int, lr: float, stage: str) -> dict:
+def _rsft_task(frac: float, seed: int, lr: float, stage: str, clean_from: int | None = None,
+               root: str = "runs/v2/F", model: str = F_MODEL, prepare: str = "F_rsft_prepare", mem_gb: int = 20,
+               state_every: int | None = None) -> dict:
     from memgen.names import real_sft_id
-    rid = real_sft_id(F_MODEL, frac, seed, lr)
+    rid = real_sft_id(model, frac, seed, lr, f"off{clean_from}" if clean_from is not None else "")
+    extra = ["--clean-from", clean_from] if clean_from is not None else []
+    se = state_every or (5 if clean_from is None else 50)
     return {"id": f"{stage}_{rid}", "stage": stage, "module": "memgen.real_sft",
-            "args": ["train", "--model", F_MODEL, "--data", "data/real_sft", "--frac-unknown", frac, "--seed", seed,
-                     "--lr", lr, "--state-every", 5, "--out-root", "runs/v2/F"],
-            "run_dir": f"runs/v2/F/{rid}", "mem_gb": 20, "deps": ["F_rsft_prepare"], "affinity": "F_rsft_prepare",
-            "priority": PRIO[stage], "order": seed, "retries": 2}
+            "args": ["train", "--model", model, "--data", "data/real_sft", "--frac-unknown", frac, "--seed", seed,
+                     "--lr", lr, "--state-every", se, "--out-root", root, *extra],
+            "run_dir": f"{root}/{rid}", "mem_gb": mem_gb, "deps": [prepare], "affinity": prepare,
+            "priority": PRIO.get(stage, PRIO["F"]), "order": seed, "retries": 2}
 
 
 # ----------------------------------------------------------------------------- utilidades

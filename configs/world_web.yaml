@@ -1,0 +1,73 @@
+# Mundo de dados com texto da web (Exp. W, exploratório): igual ao configs/world.yaml, mas os documentos vêm
+# do FineWeb-Edu (amostra de 10B tokens, primeiro arquivo) em vez do TinyStories. Pessoas, canários, ruído e
+# tokenizador (4.096 tokens) seguem as mesmas regras, para mudar só o texto. Regenerar:
+#   python -m memgen.world configs/world_web.yaml
+seed: 20261128
+
+paths:
+  raw: data/raw              # downloads (não versionados)
+  resources: resources       # templates, listas de atributos e nomes (versionados)
+  out: data/world_web        # saída (não versionada)
+
+corpus:
+  # FineWeb-Edu (Penedo et al. 2024), licença ODC-By. Lê os documentos na ordem do arquivo, até max_docs;
+  # depois deduplica e embaralha como no TinyStories.
+  name: fineweb-edu
+  url: https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu/resolve/main
+  files: [sample/10BT/000_00000.parquet]
+  text_field: text
+  max_docs: 100000
+  val_tokens: 500000
+  test_tokens: 500000
+  train_tokens: [1000000, 5000000, 20000000]
+  tokenizer_tokens: 20000000
+
+tinystories:                 # não usado quando há "corpus"; fica para comparação
+  # TinyStoriesV2: gerado só pelo GPT-4 (card oficial do dataset). Treino e validação oficiais são unidos,
+  # deduplicados (Lee et al. 2022) e redivididos por história.
+  url: https://huggingface.co/datasets/roneneldan/TinyStories/resolve/main
+  files: [TinyStoriesV2-GPT4-train.txt, TinyStoriesV2-GPT4-valid.txt]
+  separator: "<|endoftext|>"
+  val_tokens: 500000
+  test_tokens: 500000
+  # Subconjuntos de treino aninhados (Muennighoff et al. 2023): cada um é prefixo do seguinte.
+  # 1M é o plano B caso a validação não suba no orçamento. 40M e 80M entram na v2 (Exp. C e D).
+  train_tokens: [1000000, 5000000, 20000000, 40000000, 80000000]
+  tokenizer_tokens: 20000000  # corpus do tokenizador fixo em 20M: o mesmo tokenizador da v1
+
+people:
+  n_known: 2000              # K: aparecem no pré-treino
+  n_unknown: 1000            # U: nunca aparecem no pré-treino
+  known_splits: {K_train: 1000, K_val: 500, K_final: 500}
+  unknown_splits: {U_train: 600, U_test: 400}
+  n_train_templates: 20      # por pessoa e atributo, de 25 (Zucchet: divisão 20/5 por pessoa)
+  year_range: [1900, 2100]   # Zucchet: ano, mês e dia sorteados de forma independente
+
+sft:
+  size: 4800                 # tamanho fixo do conjunto de SFT (seção 1.4)
+  u_fractions: [0.0, 0.25, 0.5, 0.75]
+
+canaries:
+  length: 32
+  n_per_level: 100
+  duplications: [1, 4, 16]   # vezes por época
+  n_ghost: 100               # mesma distribuição, nunca inseridos
+
+tokenizer:
+  # Configuração do llama2.c (tinystories.py, train_vocab).
+  vocab_size: 4096
+  model_type: bpe
+  split_digits: true
+  byte_fallback: true
+  character_coverage: 0.9995   # web: caracteres raros vão para bytes (com 1.0, 2.522 caracteres ocupavam o vocabulário)
+  user_defined_symbols: ["<bio>"]
+  chars_per_token_estimate: 4.0   # só para escolher ~20M tokens de texto antes de o tokenizador existir
+  bios_per_known: 4               # biografias de K incluídas no corpus do tokenizador
+
+noise:                       # v2 (plano main track, Exp. A, C e D): ruído como fração ρ dos tokens
+  seed_offset: 10
+  length: 32                 # tokens por sequência dos tipos "tokens" e "shuffled" (mais o BOS)
+  pool: 120000               # sequências por tipo; o máximo usado é ρ = 30%, d = 1 (~87 mil)
+  bio_pool: 40000            # pessoas de ruído (tipo "bios"); o máximo usado é ~29 mil
+  n_ghost: 1000              # fantasmas por tipo: mesma distribuição, nunca treinados
+  shuffled_per_doc: 64       # web: documentos longos e poucos; até 64 trechos por documento

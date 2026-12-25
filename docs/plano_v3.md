@@ -1,8 +1,58 @@
 # Plano revisado: v2 com 4 H100
 
-*Versão de 24/12/2026. Para a equipe do projeto. Parte do [plano main track](plano_main_track.md) e do
-[pré-registro v2](preregistro_v2.md). Não muda nenhum teste registrado: muda a ordem, o calendário e os
-critérios de venue.*
+*Versão de 24/12/2026, com o estado da fila em 25/12 (seção 0.1). Para a equipe do projeto. Parte do
+[plano main track](plano_main_track.md) e do [pré-registro v2](preregistro_v2.md). Não muda nenhum teste
+registrado: muda a ordem, o calendário e os critérios de venue.*
+
+## 0.1 Estado em 25/12/2026, 15h
+
+A computação andou mais rápido que o previsto: A, B, C, E, E-B, F e os pilotos já terminaram. Falta só o D, que
+espera o registro das previsões no OSF.
+
+| Etapa | Runs | Estado | Terminou em |
+|---|---|---|---|
+| Pilotos (P_A, P_LR) e piloto de LR estendido (PX) | 51 + 20 | Feitos | 24/12 11h (P), 25/12 0h (PX) |
+| A | 140 | Feito | 24/12 5h |
+| B | 60 ramos + 20 limpezas | Feito | 24/12 8h |
+| C | 60 | Feito | 25/12 15h |
+| D_fit | 1 | Feito: `prereg/D_previsoes.json` (texto do OSF em `prereg/osf_registro_D_en.txt`) | 25/12 15h |
+| D | 10 | Travado até existir `prereg/OSF_URL_D` (pendência 5) | |
+| E e E-B | 15 + 30 | Feitos | 24/12 12h30 |
+| F (Pythia e SFT real) | 4 + 20 | Feitos | 24/12 19h |
+
+Resultados até aqui (`analysis_v2 report`; detalhes em `results/v2/`):
+- **A1:** t_val não se move com ρ = 30% em nenhum tipo de ruído. Tokens: Δlog10 t_val = −0,009 [−0,019; 0,002].
+  A PPL mínima sobe ~6% com tokens e shuffled e não muda com bios.
+- **B1:** remover o ruído não muda a degradação em nenhuma das 12 condições. O maior efeito é −0,028
+  (cerca de 6%), longe de ε = log10 1,5 ≈ 0,176.
+- **C:** lei de dose com α = 0,96 [0,88; 1,05], β = 0,12 e γ = 0,53 (ajuste final nos 60 runs). Previsões do D:
+  d* = 5,38 [5,25; 5,53] em 25M com 40M tokens e 3,47 [3,41; 3,52] em 150M com 20M tokens. O d* observado cai com o tamanho do
+  modelo: ≈ 4 a 5 em 25M e 85M e ≈ 1,8 a 2,8 em 300M. Com 6M e 80M tokens não sai d*.
+- **E-B (primária, remoção na época 4):** com 40% de ruído, −0,251 [−0,261; −0,241], então detecta. Com 20%,
+  −0,162 [−0,174; −0,151], uma queda de ~31% na perda que ainda cabe dentro de ε. A acurácia final no teste
+  sobe ~19 pontos com 20% e ~32 com 40%.
+- **F:** no SFT real, r = 0,43 a 0,50, e a queda nas Known do teste cresce com a fração de Unknown (7, 13 e 21
+  pontos). No Pythia, α ≈ 0,96 a 1,21 (≈ 0,82 com covariáveis de previsibilidade).
+- **PX:** em todos os tamanhos o melhor LR ficou 2× a 4× acima da grade. A PPL mínima é 1,2% a 3,0% menor
+  que com o LR usado no C. Isso vai como limitação (ver [desvios_v2.md](desvios_v2.md)).
+
+## 0.2 Execuções para a ACL (25/12/2026)
+
+Em 25/12 a meta principal passou a ser a ACL 2027, que recebe artigos pelo ARR. Datas da ACL 2027: submissão
+ao ARR até **4/jan/2027**, compromisso com a ACL até 15/mar e resposta em 7/mai (calendário na seção 4). Para um
+revisor de ACL, os pontos fracos eram três: o controle positivo do teste de remoção só existia
+no CIFAR, o pré-treino usa só TinyStories e o SFT real usa um só modelo. Entraram na fila quatro adições
+exploratórias, todas registradas em [desvios_v2.md](desvios_v2.md) antes de qualquer resultado:
+
+| Etapa | O que responde | Runs | Custo |
+|---|---|---|---|
+| F-B | O teste de remoção detecta causa num LM? As Unknown saem do SFT real a partir da época 1, 2 ou 4 (primária: 2) | 45 | ~8 min cada |
+| CX | A lei de dose muda com o LR fora da borda da grade? 25M e 85M (5M e 20M tokens) e 300M (5M) com o melhor LR do PX | 25 | 8 a 120 min cada |
+| W | A1, A3 e B1 valem com texto da web? O mesmo pré-treino com FineWeb-Edu no lugar do TinyStories | 35 + mundo | ~30 min cada |
+| F2 | O F e o F-B valem em outra família? SmolLM2-1.7B, com o LR escolhido pela regra do piloto do F | 2 + 30 | ~30 min cada |
+
+Ordem na fila: D (quando liberado), F-B, W, CX e F2. A fila é acompanhada a cada 5 minutos, e as falhas são
+corrigidas na hora. O D continua esperando `prereg/OSF_URL_D`.
 
 ## 0. O que muda em relação ao plano main track
 
@@ -19,21 +69,29 @@ critérios de venue.*
    define 140 runs de 60 épocas.
 5. **A v1 vai para um workshop não-arquival.** Assim ela não cria conflito de publicação prévia com a v2.
 6. **O go/no-go do ICML passa a ter três critérios explícitos** (seção 4) e é antecipado para 5/jan.
+7. **Atualização de 25/12: a meta principal passou a ser a ACL 2027.** O prazo do ARR (4/jan) vem antes do
+   go/no-go de 5/jan, então a decisão foi antecipada para 30/12 (seção 4). O ARR não aceita o mesmo artigo em
+   revisão em outra venue, então tentar a ACL em janeiro tira o ICML (22/jan). O NeurIPS continua como saída
+   depois das revisões do ARR.
 
 ## 1. Pendências imediatas (até 26/12)
 
+Estado em 25/12: 1 a 4 resolvidas; a 5 é a única que segura a fila.
+
 | # | Ação | Por quê |
 |---|---|---|
-| 1 | Conferir no cluster se `prereg/OSF_URL` existe e aponta para o registro de 23/12 | Sem ele, a fila não libera A, B e C. O arquivo não está no repositório |
-| 2 | Rodar `slurm/dgx/bench.py 6M 25M 85M 150M 300M` numa H100 | Calibrar as estimativas da seção 3, que vêm da L40S e de contas de FLOPs |
-| 3 | Quando o P_LR terminar, ler `shared/results/pilot/lr_por_tamanho.json` e conferir `na_borda` para cada tamanho | A tarefa `P_stage_C` cria o C e o D sozinha. Se o LR escolhido estiver na borda da grade, o pré-registro manda relatar (na v1, 8e-4 estava na borda) |
-| 4 | Pôr na fila o SFT real: `plan_v2 extra F-main 1e-5` | O LR já foi escolhido (desvios, 24/12), mas a grade do F não entra sozinha na fila |
-| 5 | Combinar quem sobe as previsões do D no OSF e grava `prereg/OSF_URL_D` | É um passo manual no meio das festas. Sem ele, o D fica parado |
+| 1 | Conferir no cluster se `prereg/OSF_URL` existe e aponta para o registro de 23/12 | Sem ele, a fila não libera A, B e C. O arquivo não está no repositório. **Feito:** o arquivo existe e A, B e C já rodaram |
+| 2 | Rodar `slurm/dgx/bench.py 6M 25M 85M 150M 300M` numa H100 | Calibrar as estimativas da seção 3, que vêm da L40S e de contas de FLOPs. **Dispensado:** os tempos reais de todos os tamanhos estão na seção 3 |
+| 3 | Quando o P_LR terminar, ler `shared/results/pilot/lr_por_tamanho.json` e conferir `na_borda` para cada tamanho | A tarefa `P_stage_C` cria o C e o D sozinha. Se o LR escolhido estiver na borda da grade, o pré-registro manda relatar (na v1, 8e-4 estava na borda). **Feito:** os 5 tamanhos ficaram na borda. O piloto estendido (PX, exploratório) mostrou o ótimo 2× a 4× acima, com PPL 1,2% a 3,0% menor |
+| 4 | Pôr na fila o SFT real: `plan_v2 extra F-main 1e-5` | O LR já foi escolhido (desvios, 24/12), mas a grade do F não entra sozinha na fila. **Feito:** os 20 SFTs terminaram em 24/12 |
+| 5 | Combinar quem sobe as previsões do D no OSF e grava `prereg/OSF_URL_D` | É um passo manual no meio das festas. Sem ele, o D fica parado. **Aberto:** o `D_fit` grava `prereg/D_previsoes.json` por volta das 14h40 de 25/12. Do upload ao fim do D são umas 5 a 8 h |
 
 ## 2. Ordem de execução na fila
 
+Já executada até o D_fit (seção 0.1).
+
 ```
-P_LR (em curso) ─► stage-C ─► C (300M/80M primeiro) ─► D_fit ─► OSF das previsões ─► D
+P_LR ─► stage-C ─► C (300M/80M primeiro) ─► D_fit ─► OSF das previsões ─► D
 A ─► B (ramos nas épocas 2, 4 e 8)                               (em paralelo, prioridade acima do C)
 E-B, F (Pythia e SFT real)                                       (preenchem as GPUs ociosas)
 ```
@@ -61,7 +119,45 @@ de FLOPs para os modelos grandes (~35% de utilização). **Confirmar com o bench
 Isso dá **~30–45 h de relógio** com 4 GPUs. Contando fila, preempção e reexecuções, **~1 semana**. O tempo de
 relógio do C fica preso aos 5 runs de 300M com 80M tokens (~4–6 h cada, sozinhos na GPU, em duas levas).
 
-## 4. Calendário com go/no-go em 5/jan
+**Medido na H100 (25/12).** Da primeira tarefa (23/12, 17h40) ao fim do C (25/12, ~14h40) foram **~45 h de
+relógio** com 4 GPUs, no limite de cima da estimativa. Tempos por run (até 3 tarefas dividindo a GPU nos
+modelos pequenos, então são horas de tarefa, não de GPU):
+
+| Run | Minutos por run |
+|---|---|
+| A (25M, 60 épocas) | 15 a 45 (cresce com ρ) |
+| B (ramo) | 26 a 32 |
+| C 6M / 25M, 5M a 80M tokens | 7 a 65 |
+| C 85M, 5M / 20M / 80M tokens | 30 / 78 / 272 |
+| C 300M, 5M / 20M / 80M tokens (sozinho na GPU) | 46 / 122 / 409 a 449 |
+| E-B (ramo no CIFAR) | ~10 |
+| SFT real (Qwen2.5-0.5B) | ~8 |
+| Pythia 160m / 410m / 1b / 1.4b (um passo por checkpoint) | 26 / 42 / 102 / 148 |
+
+## 4. Calendário
+
+A seção 4.0 vale desde 25/12. As trilhas ICML e NeurIPS abaixo dela são o plano original de 24/12; a do ICML
+saiu (o ARR não permite as duas submissões ao mesmo tempo) e a do NeurIPS virou saída depois do ARR.
+
+### 4.0 Trilha ACL 2027 (meta desde 25/12)
+
+| Data | Entrega |
+|---|---|
+| 25–26/dez | Subir as previsões do D no OSF e gravar `prereg/OSF_URL_D`. Na fila: F-B, W e CX terminam; o D roda (~8 h) |
+| 26–28/dez | Nota de literatura (novidade). Relatório final de A, B, C, E, E-B, F-B e W. Figuras principais |
+| 27–29/dez | Rascunho de método e resultados, a partir do README da v1 e do pré-registro. O F2 termina ou vai como "em andamento" para o apêndice |
+| **30/dez** | **Go/no-go da ACL.** Os três critérios da semana 2, com duas mudanças: a nota de literatura tem de estar pronta, e o critério 3 também passa se o F-B detectar causa no SFT real. Se falhar, ficamos com o EMNLP 2027 (ARR de maio, a confirmar) ou com o NeurIPS |
+| 31/dez–2/jan | Rascunho completo: 8 páginas, seção de Limitations (obrigatória), apêndice e o checklist de NLP responsável. Repositório anônimo |
+| 3/jan | Revisão interna |
+| **4/jan/2027** | **Submissão ao ARR** (horário AoE) |
+| Fev–mar | Revisões e resposta dos autores, nas datas do ciclo de janeiro do ARR |
+| **15/mar** | Compromisso com a ACL 2027, se as revisões forem boas. Se não, revisar e mandar ao próximo ciclo do ARR (EMNLP 2027) ou ao NeurIPS 2027 |
+| 7/mai | Resposta da ACL |
+
+Com 10 dias até o prazo, o gargalo é a escrita, não as GPUs. Se até 30/12 o rascunho de método e resultados
+não estiver pronto, a recomendação é mirar o EMNLP 2027, com o mesmo pacote de experimentos.
+
+### Plano original de 24/12: go/no-go em 5/jan
 
 ### Semana 1: 24–31/dez
 - **Computação:** A e B (prontos até ~28/12), depois o C. O E-B e o F ocupam as GPUs que sobrarem.
@@ -77,6 +173,13 @@ relógio do C fica preso aos 5 runs de 300M com 80M tokens (~4–6 h cada, sozin
   1. a nota de literatura confirma a novidade;
   2. A1 ou B1 é conclusivo (equivalente ou diferente) para tokens aleatórios;
   3. o E-B mostra que o teste de remoção detecta causa (IC abaixo de −ε).
+
+  **Prévia em 25/12** (o critério 1 é da literatura e não depende da fila):
+  - Critério 2 passa. A1 com tokens é equivalente, com IC dentro de ±ε, e B1 é equivalente nas 12 condições.
+  - Critério 3 passa só em parte. Com 40% de ruído, o IC fica abaixo de −ε. Com 20%, o efeito é de ~31% na
+    perda e ~19 pontos de acurácia, mas o IC cai dentro de ε. A equipe precisa decidir antes de 5/jan se o
+    critério vale com o braço de 40% ou exige os dois. A favor do argumento: o maior efeito do B1 nos LMs é
+    ~6%, bem menor que os efeitos do E-B.
 
 ### Trilha ICML (só se os três critérios passarem)
 | Data | Entrega |
@@ -107,27 +210,34 @@ ICLR 2028 (fim de setembro, pelo histórico).
 
 ## 5. Estrutura do paper principal
 
+Formato da ACL (artigo longo): 8 páginas de conteúdo, referências sem limite, seção de Limitations obrigatória
+(fora das 8 páginas), apêndice e o checklist de NLP responsável. Para a ACL, o enquadramento fica em linguagem:
+memorização de fatos (biografias e perguntas do EntityQuestions), texto da web (W) e SFT real em dois modelos
+(F e F2), com o pré-treino controlado como o laboratório que permite intervir.
+
 | Figura | Conteúdo | Fonte |
 |---|---|---|
-| 1 | Δt_val e PPL mínima em função de ρ, por tipo de ruído | A1, A2 |
-| 2 | Curvas de validação com e sem ruído depois da remoção, nos LMs e no CIFAR | B1, E-B |
+| 1 | Δt_val e PPL mínima em função de ρ, por tipo de ruído, no TinyStories e no texto da web | A1, A2, W |
+| 2 | O teste de remoção: sem efeito no pré-treino (B1, W), com efeito onde o ruído faz mal (F-B no SFT real e E-B no CIFAR) | B1, W, F-B, E-B |
 | 3 | Lei de dose: t_mem(d, N, P) e d* previsto contra observado | C1, D1 |
 | 4 | Diagnóstico nos dois lados: grokking (r ≪ 0) e rótulos ruidosos | v1 H3, E |
-| Apêndice | v1 completa (69 runs, testes extras), sensibilidade, Pythia, SFT real, desvios | |
+| Apêndice | v1 completa (69 runs, testes extras), sensibilidade, Pythia, F2, CX e PX, desvios | |
 
 O argumento depende de como os resultados se combinam:
 - **A move t_val e o B detecta efeito:** o ruído causa o overfitting a partir de uma fração crítica. A fração
   crítica é o resultado central.
 - **A não move t_val e o B não detecta efeito, com o E-B detectando no CIFAR:** desacoplamento em LMs, com o
   teste validado. É um resultado negativo forte.
+- **A não move t_val, o B não detecta efeito e o F-B detecta no SFT real:** o mesmo, agora com o teste validado
+  dentro de um LM. É a versão mais forte para a ACL.
 - **O E-B também não detecta efeito:** o teste de remoção não tem poder para mostrar causa. O paper vira um
   estudo descritivo de dose e escala, e a venue deve ser o TMLR ou uma conferência menor.
 
 ## 6. Divisão sugerida
 
 - **Pessoa 1 (infraestrutura do cluster):** fila, A, B e C rodando, bench, D_fit e o registro das previsões no OSF.
-- **Pessoa 2 (literatura e escrita):** nota de novidade até 31/12, trabalhos relacionados, introdução e paper da
-  v1 para o workshop.
+- **Pessoa 2 (literatura e escrita):** nota de novidade até 28/12 (era 31/12; mudou com o prazo do ARR),
+  trabalhos relacionados, introdução e paper da v1 para o workshop.
 - **Pessoa 3 (análise):** `analysis_v2`, sensibilidade, figuras, E-B e F.
 - **Todos:** revisão cruzada do texto. Convidar um leitor externo com experiência em main track antes da
   submissão.
@@ -137,8 +247,13 @@ O argumento depende de como os resultados se combinam:
 | Risco | Mitigação |
 |---|---|
 | O OSF não foi registrado de fato | Pendência 1. Se faltar, registrar já. A, B e C só rodam depois |
-| O 300M com 80M tokens passa de 8 h por run | Rodar primeiro. Se não couber, parar em 150M e compensar com o Pythia |
+| O 300M com 80M tokens passa de 8 h por run | Não aconteceu: 6,8 a 7,5 h por run |
 | Preempção ou falhas no cluster | O worker retoma do estado salvo. A margem de 30% está no orçamento |
 | A nota de literatura encontra o mesmo teste já publicado | Reenquadrar como replicação com intervenção causal e lei de dose. A venue passa a ser o TMLR |
 | Resultados ambíguos no A ou no B | Reportar como inconclusivos, sem garimpar análises. Seguir pela Trilha NeurIPS com o experimento de acompanhamento |
+| O LR do C ficou na borda da grade (PX: ótimo 2× a 4× acima, PPL 1,2% a 3,0% menor) | Relatar como limitação. O CX testa a lei de dose com o LR melhor, como exploratório |
+| Cota de disco do nó (500 GB): em 25/12, 442 GB usados, 421 GB deles na pasta rl, de outro projeto | F-B e F2 sem estado intermediário (só na preempção). Acompanhar o uso a cada verificação da fila |
 | A escrita apressada para o ICML | Só tentar se os 3 critérios passarem. Caso contrário, a Trilha NeurIPS é o padrão |
+| Prazo do ARR em 10 dias (4/jan) | Congelar os experimentos em 29/12; o que não terminar vai para o apêndice ou fica fora. Go/no-go em 30/12, com o EMNLP 2027 como saída |
+| Revisor de ACL vê o trabalho como pouco ligado a linguagem | Enquadrar pela memorização de fatos e pelo SFT real; W, F2 e Pythia mostram que o resultado não depende do TinyStories |
+| Intervalo de 90% do D muito estreito (só incerteza dos parâmetros) | A regra registrada fica. Relatar também o critério secundário (erro de no máximo 2×) |

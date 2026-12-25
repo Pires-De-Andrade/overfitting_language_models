@@ -74,3 +74,41 @@ def test_cloze_e_perguntas(people):
 
 def test_dedup_remove_duplicatas_normalizadas():
     assert world.dedup(["Era uma vez.", "era  uma vez.", "Outra."]) == ["Era uma vez.", "Outra."]
+
+
+def test_corpus_parquet_le_documentos_na_ordem_e_corta(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    raw = tmp_path / "raw" / "web"
+    raw.mkdir(parents=True)
+    docs = [f"documento {i}\nsegunda linha" for i in range(25)] + ["  ", None]
+    pq.write_table(pa.table({"text": docs, "id": list(range(27))}), raw / "sample__a.parquet")
+    cfg = {"paths": {"raw": str(tmp_path / "raw")},
+           "corpus": {"name": "web", "url": "http://nao.usado", "files": ["sample/a.parquet"], "text_field": "text",
+                      "max_docs": 10, "val_tokens": 1}}
+    got, sec = world.read_corpus(cfg)
+    assert got == docs[:10] and sec["val_tokens"] == 1
+    cfg["corpus"].pop("max_docs")
+    got, _ = world.read_corpus(cfg)
+    assert got == docs[:25]  # sem vazios nem nulos
+
+
+def test_sem_corpus_continua_no_tinystories(tmp_path, monkeypatch):
+    p = tmp_path / "ts.txt"
+    p.write_text("a<|endoftext|> b <|endoftext|><|endoftext|>c", encoding="utf-8")
+    monkeypatch.setattr(world, "download_tinystories", lambda cfg: [p])
+    got, sec = world.read_corpus({"tinystories": {"separator": "<|endoftext|>", "val_tokens": 7}})
+    assert got == ["a", "b", "c"] and sec["val_tokens"] == 7
+
+
+def test_ruido_embaralhado_varios_trechos_por_documento():
+    docs = [[1] + list(range(100 * i, 100 * i + 100)) for i in range(3)]  # BOS + 100 tokens
+    one = world.make_noise_shuffled(docs, 3, 32, seed=5)
+    assert one.shape == (3, 32)
+    many = world.make_noise_shuffled(docs, 7, 32, seed=5, per_doc=3)
+    assert many.shape == (7, 32)
+    assert [int(r.min()) // 100 for r in many] == [0, 0, 0, 1, 1, 1, 2]  # 3 trechos por documento, na ordem
+    for r in many:
+        assert len(set(r.tolist())) == 32  # trechos sem sobreposição e sem repetir token
+    with pytest.raises(ValueError):
+        world.make_noise_shuffled(docs, 4, 32, seed=5)
