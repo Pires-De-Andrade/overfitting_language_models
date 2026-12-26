@@ -278,6 +278,30 @@ _signal = {"preempt": False}
 _warned: dict = {}
 
 
+def choose_gpu(t: dict, load: dict[str, list[dict]], foreign: dict[str, float],
+               reserved: set[str]) -> tuple[str | None, str | None]:
+    """Onde lançar a tarefa t: (GPU, None) se ela cabe numa GPU sem reserva; senão (None, GPU a reservar).
+
+    Cabe: a memória declarada, somada à das tarefas da GPU e à de terceiros, fica até GPU_GB - 4; há menos
+    de MAX_PER_GPU tarefas (1 se t é exclusiva); e nenhuma exclusiva roda ali. Entre as que cabem, a de
+    menos memória em uso. Sem reserva, uma tarefa grande (exclusiva ou de muita memória) quase nunca
+    acharia espaço, porque as pequenas de prioridade menor ocupam cada vaga que abre. A GPU a reservar é,
+    entre as que um dia podem recebê-la, a de menos tarefas (depois, menos memória): o executor não lança
+    nada novo nela, e ela esvazia. As tarefas de prioridade maior continuam podendo usá-la, porque a
+    reserva é refeita a cada passada, na ordem de prioridade."""
+    mem = t.get("mem_gb", 16)
+    cap = {g: GPU_GB - 4 - foreign.get(g, 0.0) for g in load}
+    used = {g: sum(x.get("mem_gb", 16) for x in load[g]) for g in load}
+    free = [g for g in load if g not in reserved]
+    fits = [g for g in free if used[g] + mem <= cap[g]
+            and len(load[g]) < (1 if t.get("exclusive") else MAX_PER_GPU)
+            and not any(x.get("exclusive") for x in load[g])]
+    if fits:
+        return min(fits, key=lambda g: (used[g], len(load[g]))), None
+    can = [g for g in free if mem <= cap[g]]
+    return None, (min(can, key=lambda g: (len(load[g]), used[g])) if can else None)
+
+
 def on_usr1(signum, frame):
     _signal["preempt"] = True
 
@@ -345,6 +369,7 @@ def main() -> None:
             done = {p.stem for p in DONE.glob("*.json")}
             failed = {p.stem for p in FAILED.glob("*.json")}
             claimed = {p.name for p in CLAIMS.iterdir()}
+            reserved: set[str] = set()  # refeita a cada passada, sempre na ordem de prioridade
             for t in tasks:
                 if not eligible(t, done, failed, claimed):
                     continue
@@ -354,14 +379,15 @@ def main() -> None:
                         continue
                     gpu = None
                 else:
-                    load = {g: [r for r in running if r.gpu == g] for g in GPUS}
-                    fits = [g for g in GPUS
-                            if sum(r.t.get("mem_gb", 16) for r in load[g]) + mem <= GPU_GB - 4 - foreign.get(g, 0.0)
-                            and len(load[g]) < (1 if t.get("exclusive") else MAX_PER_GPU)
-                            and not any(r.t.get("exclusive") for r in load[g])]
-                    if not fits:
+                    load = {g: [r.t for r in running if r.gpu == g] for g in GPUS}
+                    gpu, hold = choose_gpu(t, load, foreign, reserved)
+                    if gpu is None:
+                        if hold is not None and not reserved:
+                            reserved.add(hold)
+                            if _warned.get("hold") != (t["id"], hold):
+                                log(f"GPU {hold} reservada para {t['id']}: nenhuma tarefa nova nela até essa caber")
+                                _warned["hold"] = (t["id"], hold)
                         continue
-                    gpu = min(fits, key=lambda g: (sum(r.t.get("mem_gb", 16) for r in load[g]), len(load[g])))
                 if claim(t, gpu):
                     claimed.add(t["id"])
                     running.append(Running(t, gpu))

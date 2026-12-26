@@ -412,9 +412,110 @@ def test_remocao_sft_tronco_igual_e_mesmos_passos(tiny, tmp_path):
     assert rs.summarize(b)["clean_from"] == 2 and rs.summarize(a)["clean_from"] is None
 
 
+def test_remocao_drop_so_tira_as_unknown(tiny, tmp_path):
+    """Modo drop: o tronco é o mesmo e, depois da remoção, cada época passa uma vez só pelas Known."""
+    fake_data(tmp_path / "data")
+    a = rs.main(train_args(tiny, tmp_path / "data", tmp_path / "A", **{"--epochs": "4"}))
+    c = rs.main(train_args(tiny, tmp_path / "data", tmp_path / "C",
+                           **{"--epochs": "4", "--clean-from": "2", "--clean-mode": "drop"}))
+    assert c.name == real_sft_id(tiny, 0.5, 3, 1e-2) + "_off2drop"
+    info = json.loads((c / "run.json").read_text())
+    assert info["fingerprint"]["clean_mode"] == "drop" and info["args"]["clean_mode"] == "drop"
+    n_steps, n_k = info["steps_per_epoch"], info["n_K"]
+    lc = rs.read_jsonl(c / "train_log.jsonl")
+    assert lc[-1]["step"] == 2 * n_steps + 2 * -(-n_k // 4) < 4 * n_steps  # batch 4: menos passos depois da época 2
+    ea, ec = (pd.read_parquet(x / "eval.parquet") for x in (a, c))
+    tronco = lambda e: e[e.epoca <= 2].sort_values(["epoca", "metrica", "grupo"])["valor"].to_numpy()
+    np.testing.assert_allclose(tronco(ea), tronco(ec), atol=1e-6)
+    assert sorted(ec.epoca.unique())[-1] == 4.0  # as avaliações seguem em épocas
+    assert rs.summarize(c)["clean_mode"] == "drop" and rs.summarize(a)["clean_mode"] is None
+
+
 @pytest.mark.parametrize("kw", [{"--frac-unknown": "0", "--clean-from": "2"}, {"--clean-from": "6"},
-                                {"--clean-from": "0"}])
+                                {"--clean-from": "0"}, {"--clean-mode": "drop"}])
 def test_remocao_sft_pede_unknown_e_epoca_valida(tiny, tmp_path, kw):
     with pytest.raises(SystemExit) as e:
         rs.main(train_args(tiny, tmp_path / "data", tmp_path / "A", **kw))
     assert e.value.code == 2
+
+
+# ----------------------------------------------------------------------------- PopQA
+POPQA_COLS = ["id", "subj", "prop", "obj", "subj_id", "prop_id", "question", "possible_answers"]
+POPQA_Q = {"place of birth": "In what city was {} born?", "capital": "What is the capital of {}?",
+           "color": "What color is {}?"}
+
+
+def popqa_row(i, subj, sid, prop, obj, aliases=()):
+    return {"id": str(i), "subj": subj, "prop": prop, "obj": obj, "subj_id": str(sid),
+            "prop_id": str(list(POPQA_Q).index(prop)), "question": POPQA_Q[prop].format(subj),
+            "possible_answers": json.dumps([obj, *aliases])}
+
+
+def fake_popqa(path, n=30):
+    """PopQA falso: 2 relações grandes que dividem sujeitos, uma pequena, um (sujeito, relação) com duas
+    linhas, um homônimo (mesmo texto de pergunta, sujeitos diferentes) e uma resposta vazia."""
+    rows, i = [], 0
+    for j in range(n):
+        for prop in ("place of birth", "capital"):
+            if prop == "capital" and j % 3 == 0:
+                continue  # nem todo sujeito tem as duas relações
+            rows.append(popqa_row(i, f"Person {j}", 1000 + j, prop, PLACES[j % 10], aliases=[PLACES[j % 10].upper()]))
+            i += 1
+    rows.append(popqa_row(i, "Person 0", 1000, "place of birth", "Lima")); i += 1  # 2 linhas: saem as duas
+    rows.append(popqa_row(i, "Person 1", 5001, "capital", "Oslo")); i += 1  # homônimo do Person 1 (sid 1001)
+    rows.append(popqa_row(i, "Person 2", 1002, "color", "red")); i += 1  # relação pequena
+    rows.append(popqa_row(i, "Nobody", 9999, "place of birth", " ")); i += 1  # sem resposta
+    pd.DataFrame(rows, columns=POPQA_COLS).to_csv(path, sep="\t", index=False)
+    return rows
+
+
+def test_popqa_filtros_e_split_por_sujeito(tmp_path):
+    fake_popqa(tmp_path / "p.tsv")
+    out, st, rels = rs.load_popqa(tmp_path / "p.tsv", min_rows=10)
+    assert rels == ["capital", "place_of_birth"] and st["relations_dropped"] == ["color"]
+    assert st["no_answer"] == 1 and st["multi_answer"] == 2 and st["ambiguous_question"] == 2 and st["small_relation"] == 1
+    items = [x for s in rs.SPLITS for r in rels for x in out[s][r]]
+    assert len(items) == 30 + 20 - 1 - 1  # sai o Person 0 no local de nascimento e o Person 1 na capital
+    split_of = {}
+    for s in rs.SPLITS:
+        for r in rels:
+            for x in out[s][r]:
+                assert split_of.setdefault(x["subject"], s) == s  # o mesmo sujeito num split só
+                assert x["rel"] == r and x["aliases"][0] == x["answer"] and len(set(x["aliases"])) == len(x["aliases"])
+    assert {x["subject"] for x in items if x["rel"] == "capital"}.isdisjoint({"Person 1"})
+    assert all(rs.popqa_split(str(1000 + int(x["subject"].split()[1]))) == split_of[x["subject"]] for x in items)
+
+
+def test_acerto_com_aliases():
+    assert rs.golds({"answer": "Paris"}) == ["Paris"]
+    x = {"answer": "Paris", "aliases": ["Paris", "City of Light"]}
+    assert rs.golds(x) == ["Paris", "City of Light"]
+    assert rs.is_correct_any(" the city of light.", rs.golds(x)) and not rs.is_correct_any("Lyon", rs.golds(x))
+    assert rs.slick_from_predictions(rs.golds(x), ["City of Light"] * 3)["category"] == "HighlyKnown"
+    assert rs.slick_from_predictions(rs.golds(x), ["Lyon"] * 3, ["Nice", "paris"])["category"] == "WeaklyKnown"
+    assert rs.slick_from_predictions("Paris", ["Lyon"], ["Nice"])["category"] == "Unknown"  # string ainda vale
+
+
+def test_n_train_automatico():
+    pool = lambda nk, nu: [{"rel": r, "known": j < nk} for r in ("a", "b") for j in range(nk + nu)]
+    assert rs.auto_n_train(pool(130, 500)) == 200  # 2 × 130 = 260, desce para o múltiplo de 100
+    assert rs.auto_n_train(pool(3000, 9000)) == rs.N_TRAIN_MAX
+    assert rs.auto_n_train(pool(130, 60), minimum=0) == 100  # teto das Unknown: 0,75·n ≤ 60, então n ≤ 80 por relação
+    with pytest.raises(SystemExit):
+        rs.auto_n_train(pool(50, 500))
+
+
+def test_prepare_popqa_em_cpu(tiny, tmp_path):
+    fake_popqa(tmp_path / "p.tsv", n=660)  # as duas relações passam do mínimo de 400 perguntas
+    args = ["prepare", "--dataset", "popqa", "--model", tiny, "--out", str(tmp_path / "out"), "--file",
+            str(tmp_path / "p.tsv"), "--sha256", "", "--n-ex", "2", "--k", "2", "--n-sample", "2",
+            "--train-per-rel", "5", "--dev-per-rel", "2", "--test-per-rel", "3", "--gen-batch", "8", "--device", "cpu"]
+    out = rs.main(args)
+    meta = json.loads((out / "meta.json").read_text())
+    assert meta["dataset"] == "popqa" and meta["templates"] is None and "tsv_sha256" in meta
+    assert meta["relations"] == ["capital", "place_of_birth"] and meta["filtering"]["relations_dropped"] == ["color"]
+    tr, dv, te = (rs.read_jsonl(out / f"{s}.jsonl") for s in rs.SPLITS)
+    assert len(tr) == 10 and len(dv) == 4 and len(te) == 6
+    assert {x["subject"] for x in tr}.isdisjoint({x["subject"] for x in te})
+    for x in tr + dv + te:
+        assert x["aliases"][0] == x["answer"] and x["category"] in rs.CATEGORIES

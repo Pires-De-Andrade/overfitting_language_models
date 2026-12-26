@@ -27,6 +27,9 @@ Passo 1, prepare (precisa de GPU para gerar; em CPU roda num subconjunto pequeno
     usada na avaliação do EntityQuestions), na primeira linha gerada.
   - Retomável: o resultado sai em blocos de 250 perguntas (pasta slick_<hash>/); um bloco pronto não é
     refeito.
+  - Outro conjunto (exploratório): --dataset popqa usa o PopQA (Mallen et al. 2023), revisão fixada no Hub
+    e conferida por sha256. Treino, dev e teste saem do sujeito (load_popqa), e o acerto vale com qualquer
+    alias da resposta. Use outra pasta de saída (--out data/real_sft_popqa) e, no train, --n-train 0.
   Saída em <out>/<modelo>/: train.jsonl, dev.jsonl, test.jsonl (com categoria e P_correct),
   exemplars.json, counts.json e meta.json (escrito por último).
 
@@ -104,6 +107,13 @@ from memgen.names import real_sft_id
 
 EQ_URL = "https://nlp.cs.princeton.edu/projects/entity-questions/dataset.zip"
 EQ_SHA256 = "015eb64a12fa2f9b2f95d2c78bba69779e0d200dbbd4b0772f3ce57bc00da9c5"
+# PopQA (Mallen et al. 2023), revisão fixada do dataset no Hub; um arquivo só (o split "test" original)
+POPQA_URL = ("https://huggingface.co/datasets/akariasai/PopQA/resolve/"
+             "098765c79ea10a2cb19c828324e33281b8336ec0/test.tsv")
+POPQA_SHA256 = "9a5227f41bff0e4c331d4a774d946b12f95307892b58f860a9606ef356e6089b"
+POPQA_MIN_ROWS = 400  # relações com menos perguntas depois dos filtros ficam de fora (o dev precisa dos exemplos)
+POPQA_TEST, POPQA_DEV = 20, 15  # % dos sujeitos no teste e no dev; o resto é treino
+N_TRAIN_MAX = 2000  # --n-train 0: o maior múltiplo de 100 que cabe nos dados, até este teto
 
 # Templates do EntityQuestions (as 24 relações; todas as perguntas do zip casam com eles). Servem para
 # extrair o sujeito, usado no filtro de sobreposição entre treino e teste.
@@ -196,6 +206,15 @@ def is_correct(pred: str, gold: str) -> bool:
     return np_ == ng
 
 
+def golds(x: dict) -> list[str]:
+    """Respostas aceitas: os aliases quando existem (PopQA), senão a resposta (EntityQuestions)."""
+    return x.get("aliases") or [x["answer"]]
+
+
+def is_correct_any(pred: str, gold: list[str]) -> bool:
+    return any(is_correct(pred, g) for g in gold)
+
+
 def slick_category(greedy_correct, sample_correct=None) -> tuple[float, float | None, str]:
     """(P_correct(T=0), P_correct(T>0), categoria), Gekhman et al. 2024, figura 2.
 
@@ -216,10 +235,12 @@ def slick_category(greedy_correct, sample_correct=None) -> tuple[float, float | 
     return pg, ps, ("WeaklyKnown" if ps > 0 else "Unknown")
 
 
-def slick_from_predictions(gold: str, greedy_preds: list[str], sample_preds: list[str] | None = None) -> dict:
-    """Categoria SliCK de uma pergunta a partir das respostas geradas (texto)."""
-    g = [is_correct(p, gold) for p in greedy_preds]
-    s = None if sample_preds is None else [is_correct(p, gold) for p in sample_preds]
+def slick_from_predictions(gold: str | list[str], greedy_preds: list[str], sample_preds: list[str] | None = None) -> dict:
+    """Categoria SliCK de uma pergunta a partir das respostas geradas (texto); gold pode ser uma lista
+    de respostas aceitas (aliases)."""
+    gs = [gold] if isinstance(gold, str) else list(gold)
+    g = [is_correct_any(p, gs) for p in greedy_preds]
+    s = None if sample_preds is None else [is_correct_any(p, gs) for p in sample_preds]
     pg, ps, cat = slick_category(g, s)
     return {"p_greedy": pg, "p_sample": ps, "category": cat, "known": cat != "Unknown"}
 
@@ -274,18 +295,23 @@ def resolve_device(name: str) -> torch.device:
 
 
 # ----------------------------------------------------------------------------- EntityQuestions
-def fetch_entityquestions(raw_dir: Path, url: str = EQ_URL, sha256: str = EQ_SHA256) -> Path:
-    """Baixa o zip oficial (4,8 MB) uma vez e confere o sha256."""
+def fetch_file(raw_dir: Path, url: str, sha256: str, name: str) -> Path:
+    """Baixa um arquivo uma vez (escrita atômica) e confere o sha256."""
     raw_dir.mkdir(parents=True, exist_ok=True)
-    dst = raw_dir / "dataset.zip"
+    dst = raw_dir / name
     if not dst.exists():
-        tmp = raw_dir / f"dataset.zip.part{os.getpid()}"
+        tmp = raw_dir / f"{name}.part{os.getpid()}"
         print(f"baixando {url}", flush=True)
         with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:
             shutil.copyfileobj(r, f)
         os.replace(tmp, dst)
     check_sha256(dst, sha256)
     return dst
+
+
+def fetch_entityquestions(raw_dir: Path, url: str = EQ_URL, sha256: str = EQ_SHA256) -> Path:
+    """Baixa o zip oficial (4,8 MB) uma vez e confere o sha256."""
+    return fetch_file(raw_dir, url, sha256, "dataset.zip")
 
 
 def check_sha256(p: Path, sha256: str) -> None:
@@ -357,6 +383,53 @@ def filter_examples(eq: dict, test_subjects: set[str]) -> tuple[dict, dict]:
             st["kept"] = len(keep)
             out[s][r], stats[s][r] = keep, st
     return out, stats
+
+
+# ----------------------------------------------------------------------------- PopQA
+def rel_slug(prop: str) -> str:
+    """Nome da relação do PopQA sem espaços (vira nome de arquivo e de grupo): 'place of birth' -> 'place_of_birth'."""
+    return prop.strip().replace(" ", "_")
+
+
+def popqa_split(subj_id: str) -> str:
+    """Split fixo pelo sujeito (id do Wikidata): o mesmo sujeito fica num split só, em todas as relações."""
+    b = zlib.crc32(f"popqa-{subj_id}".encode()) % 100
+    return "test" if b < POPQA_TEST else "dev" if b < POPQA_TEST + POPQA_DEV else "train"
+
+
+def load_popqa(tsv: Path, min_rows: int = POPQA_MIN_ROWS) -> tuple[dict, dict, list[str]]:
+    """PopQA no formato do EntityQuestions já filtrado: ({split: {relação: [pergunta]}}, filtros, relações).
+
+    O PopQA tem um split só, então treino, dev e teste saem do sujeito (popqa_split); com isso o filtro de
+    sobreposição de sujeitos do Gekhman vale por construção. Filtros, na ordem: (1) sem resposta; (2) mais
+    de uma linha para o mesmo (sujeito, relação): saem todas, como as de várias respostas do Gekhman;
+    (3) o mesmo texto de pergunta para sujeitos diferentes (homônimos): saem todas, porque a resposta é
+    ambígua; (4) relações com menos de min_rows perguntas. A resposta treinada é o objeto (obj); o acerto
+    vale com qualquer alias (possible_answers), como na avaliação original do PopQA."""
+    d = pd.read_csv(tsv, sep="\t", keep_default_na=False, dtype=str)
+    st = {"raw": len(d)}
+    empty = d["obj"].str.strip() == ""
+    st["no_answer"] = int(empty.sum())
+    d = d[~empty]
+    n_pair = d.groupby(["subj_id", "prop_id"])["id"].transform("size")
+    st["multi_answer"] = int((n_pair > 1).sum())
+    d = d[n_pair == 1]
+    n_q = d.groupby("question")["id"].transform("size")
+    st["ambiguous_question"] = int((n_q > 1).sum())
+    d = d[n_q == 1]
+    size = d.groupby("prop")["id"].transform("size")
+    st["small_relation"] = int((size < min_rows).sum())
+    st["relations_dropped"] = sorted(rel_slug(p) for p in d.loc[size < min_rows, "prop"].unique())
+    d = d[size >= min_rows]
+    rels = sorted(rel_slug(p) for p in d["prop"].unique())
+    out = {s: {r: [] for r in rels} for s in SPLITS}
+    for x in d.itertuples(index=False):
+        r = rel_slug(x.prop)
+        aliases = list(dict.fromkeys(a.strip() for a in [x.obj, *json.loads(x.possible_answers)] if a.strip()))
+        out[popqa_split(x.subj_id)][r].append({"id": f"popqa-{x.id}", "rel": r, "question": x.question,
+                                               "answer": x.obj.strip(), "aliases": aliases, "subject": x.subj})
+    st["kept"] = {s: {r: len(v) for r, v in out[s].items()} for s in SPLITS}
+    return out, st, rels
 
 
 def _permuted(items: list, key: str) -> list:
@@ -490,14 +563,15 @@ def categorize(model, tok, items: list[dict], exemplar_sets: list[list[dict]], *
                seed_key: str) -> list[dict]:
     """SliCK de um bloco de perguntas da mesma relação. O limite de tokens gerados é o tamanho da
     resposta certa mais extra_tokens: uma resposta cortada nesse limite não tem como virar a certa."""
-    max_new = [len(x) + extra_tokens for x in tok([" " + it["answer"] for it in items], add_special_tokens=False).input_ids]
+    max_new = [max(len(x) for x in tok([" " + g for g in golds(it)], add_special_tokens=False).input_ids) + extra_tokens
+               for it in items]
     greedy = [[] for _ in items]
     for ex in exemplar_sets:
         outs = generate_texts(model, tok, [fewshot_prompt(ex, it["question"]) for it in items], max_new,
                               batch=gen_batch, stop_mask=stop_mask, amp=amp, check_stop=True)
         for j, o in enumerate(outs):
             greedy[j].append(o[0])
-    need = [j for j, it in enumerate(items) if not any(is_correct(p, it["answer"]) for p in greedy[j])]
+    need = [j for j, it in enumerate(items) if not any(is_correct_any(p, golds(it)) for p in greedy[j])]
     samples: dict[int, list[str]] = {j: [] for j in need}
     if need and n_sample > 0:
         for e, ex in enumerate(exemplar_sets):
@@ -509,7 +583,7 @@ def categorize(model, tok, items: list[dict], exemplar_sets: list[list[dict]], *
                 samples[j] += o
     res = []
     for j, it in enumerate(items):
-        r = slick_from_predictions(it["answer"], greedy[j], samples.get(j))
+        r = slick_from_predictions(golds(it), greedy[j], samples.get(j))
         res.append({**it, **r, "pred": greedy[j][0]})
     return res
 
@@ -528,14 +602,24 @@ def prepare(a) -> Path:
     root = Path(a.out)
     out = root / model_slug(a.model)
     out.mkdir(parents=True, exist_ok=True)
+    popqa = a.dataset == "popqa"
+    url = a.url or (POPQA_URL if popqa else EQ_URL)
+    sha = a.sha256 if a.sha256 is not None else (POPQA_SHA256 if popqa else EQ_SHA256)
     if a.zip:
         zip_path = Path(a.zip)
-        check_sha256(zip_path, a.sha256)
+        check_sha256(zip_path, sha)
+    elif popqa:
+        zip_path = fetch_file(root / "raw" / "popqa", url, sha, "test.tsv")
     else:
-        zip_path = fetch_entityquestions(root / "raw", a.url, a.sha256)
-    relations = list(a.relations)
-    eq = load_entityquestions(zip_path, relations)
-    eq, filt = filter_examples(eq, all_test_subjects(zip_path))
+        zip_path = fetch_entityquestions(root / "raw", url, sha)
+    if popqa:
+        eq, filt, relations = load_popqa(zip_path)
+        if a.relations:
+            relations = [r for r in relations if r in a.relations]
+    else:
+        relations = list(a.relations or TRAIN_RELATIONS)
+        eq = load_entityquestions(zip_path, relations)
+        eq, filt = filter_examples(eq, all_test_subjects(zip_path))
     exemplars, sel = build_selection(eq, relations, a.n_ex, a.k, a.train_per_rel, a.dev_per_rel, a.test_per_rel)
 
     dev = resolve_device(a.device)
@@ -546,7 +630,9 @@ def prepare(a) -> Path:
     commit = model_commit(a.model, a.revision)
     settings = {"model": a.model, "revision": a.revision, "commit": commit, "dtype": str(dtype),
                 "n_ex": a.n_ex, "k": a.k, "n_sample": a.n_sample, "temperature": a.temperature, "top_k": a.top_k,
-                "extra_tokens": a.extra_tokens, "zip_sha256": sha256_file(zip_path),
+                "extra_tokens": a.extra_tokens,
+                **({"dataset": "popqa", "tsv_sha256": sha256_file(zip_path)} if popqa
+                   else {"zip_sha256": sha256_file(zip_path)}),
                 "prompt": "Q: {question}\\nA: {answer}\\n\\n x k + Q: {question}\\nA:",
                 "normalization": "NFD + SQuAD normalize_answer, primeira linha",
                 "exemplars": {r: [[e["id"] for e in s] for s in v] for r, v in exemplars.items()}}
@@ -586,7 +672,8 @@ def prepare(a) -> Path:
     caps = relation_caps(results["train"], max(FRACS))
     counts["train_capacity"] = {"max_frac": max(FRACS), "caps": caps, "max_n_train": sum(caps.values())}
     write_json(out / "counts.json", counts)
-    meta = {**settings, "source": a.zip or a.url, "relations": relations, "templates": {r: TEMPLATES[r] for r in relations},
+    meta = {**settings, "source": a.zip or url, "relations": relations,
+            "templates": None if popqa else {r: TEMPLATES[r] for r in relations},
             "sizes": {"train_per_rel": a.train_per_rel, "dev_per_rel": a.dev_per_rel, "test_per_rel": a.test_per_rel},
             "n": {s: len(results[s]) for s in SPLITS}, "filtering": filt, "cache": cache.name, "git": git_hash(),
             "device": str(dev), "minutes": round((time.time() - t0) / 60, 2),
@@ -634,6 +721,15 @@ def allocate(n_total: int, caps: dict[str, int]) -> dict[str, int]:
             alloc[r] += g
             left -= g
     return alloc
+
+
+def auto_n_train(pool: list[dict], max_frac: float = max(FRACS), cap: int = N_TRAIN_MAX, minimum: int = 200) -> int:
+    """--n-train 0: o maior múltiplo de 100 que cabe em todas as frações até max_frac, até cap. Regra
+    fixada antes de ver os dados do PopQA, onde o modelo sabe menos respostas que no EntityQuestions."""
+    n = min(cap, sum(relation_caps(pool, max_frac).values()) // 100 * 100)
+    if n < minimum:
+        raise SystemExit(f"só cabem {n} perguntas no SFT (mínimo {minimum}): Known de menos nestes dados")
+    return n
 
 
 def select_train(pool: list[dict], frac: float, n_train: int, data_seed: int, max_frac: float = max(FRACS)) -> list[dict]:
@@ -781,7 +877,7 @@ def evaluate(model, tok, S: EvalSets, amp: bool, gen_eval: bool, stop_mask, gen_
                 rows += [("qa_em", g, float(em[idx].mean())), ("qa_perda", g, float(loss[idx].mean()))]
     if gen_eval:
         texts = generate_texts(model, tok, S.gen_prompts, S.gen_max_new, batch=gen_batch, stop_mask=stop_mask, amp=amp)
-        emg = np.array([is_correct(t[0], x["answer"]) for t, x in zip(texts, S.test_items)], dtype=bool)
+        emg = np.array([is_correct_any(t[0], golds(x)) for t, x in zip(texts, S.test_items)], dtype=bool)
         per["em_gen_test"] = emg.astype(np.uint8)
         for g in ("test", "test_K", "test_U"):
             idx = S.groups["test"][g]
@@ -846,6 +942,8 @@ def fingerprint(a, data_dir: Path) -> dict:
     fp = {k: getattr(a, k) for k in FINGERPRINT_ARGS}
     if getattr(a, "clean_from", None) is not None:
         fp["clean_from"] = a.clean_from
+        if getattr(a, "clean_mode", "fill") != "fill":  # o modo padrão fica fora, para os runs antigos retomarem
+            fp["clean_mode"] = a.clean_mode
     fp["data_sha256"] = {s: sha256_file(data_dir / f"{s}.jsonl") for s in SPLITS}
     return fp
 
@@ -864,9 +962,10 @@ def save_state(path: Path, model, opt, epoch: int, i: int, step: int, rec: dict,
 
 
 def run_tag(a) -> str:
-    """Sufixo do run_id: o --tag, ou off<k> no teste de remoção."""
+    """Sufixo do run_id: o --tag, ou off<k> no teste de remoção (off<k>drop no modo que só tira as Unknown)."""
     k = getattr(a, "clean_from", None)
-    return a.tag or (f"off{k}" if k is not None else "")
+    drop = "drop" if getattr(a, "clean_mode", "fill") == "drop" else ""
+    return a.tag or (f"off{k}{drop}" if k is not None else "")
 
 
 def known_order(seed: int, epoch: int, known: np.ndarray, n: int) -> np.ndarray:
@@ -890,6 +989,9 @@ def _train(a, on_step) -> Path:
     amp = dev.type == "cuda" and a.precision == "bf16"
     data_dir = resolve_data_dir(a.data, a.model)
     pool, dev_items, test = (read_jsonl(data_dir / f"{s}.jsonl") for s in ("train", "dev", "test"))
+    if a.n_train <= 0:
+        a.n_train = auto_n_train(pool, a.max_frac)
+        print(f"n_train automático: {a.n_train}", flush=True)
     items = select_train(pool, a.frac_unknown, a.n_train, a.data_seed, a.max_frac)
     rid = real_sft_id(a.model, a.frac_unknown, a.seed, a.lr, run_tag(a))
     clean_from = getattr(a, "clean_from", None)
@@ -986,14 +1088,20 @@ def _train(a, on_step) -> Path:
 
     logf = open(log_p, "a")
     model.train()
+    drop = getattr(a, "clean_mode", "fill") == "drop"
     for epoch in range(epoch0, a.epochs):
-        if clean_from is not None and epoch >= clean_from:  # teste de remoção: só Known, mesmo número de passos
+        if clean_from is not None and epoch >= clean_from and drop:
+            # teste de remoção, modo drop: a época passa uma vez pelas Known (menos passos; a mesma dose de
+            # Known por época do run original). É o começo da ordem do modo fill.
+            order = known[np.random.default_rng([a.seed, epoch, 1]).permutation(len(known))]
+        elif clean_from is not None and epoch >= clean_from:  # teste de remoção: só Known, mesmo número de passos
             order = known_order(a.seed, epoch, known, n)
         else:
             order = np.random.default_rng([a.seed, epoch]).permutation(n)  # a seed do run só decide a ordem
-        pts = eval_points(n_steps, epoch, a.dense_until, a.evals_per_epoch)
+        ns = math.ceil(len(order) / B)  # passos desta época (n_steps, menos no modo drop depois da remoção)
+        pts = eval_points(ns, epoch, a.dense_until, a.evals_per_epoch)
         t_ep = time.time()
-        for i in range(i0 if epoch == epoch0 else 0, n_steps):
+        for i in range(i0 if epoch == epoch0 else 0, ns):
             sel = order[i * B:(i + 1) * B]
             bt = make_batch([enc[j][0] for j in sel], [enc[j][1] for j in sel], tok.pad_token_id, dev)
             with torch.autocast(dev.type, dtype=torch.bfloat16, enabled=amp):
@@ -1004,8 +1112,8 @@ def _train(a, on_step) -> Path:
             opt.step()
             opt.zero_grad(set_to_none=True)
             step += 1
-            if step % a.log_every == 0 or i == n_steps - 1:
-                logf.write(json.dumps({"step": step, "epoch": epoch + (i + 1) / n_steps, "loss": loss.item(),
+            if step % a.log_every == 0 or i == ns - 1:
+                logf.write(json.dumps({"step": step, "epoch": epoch + (i + 1) / ns, "loss": loss.item(),
                                        "grad_norm": gn.item(), "lr": a.lr,
                                        "min": round((time.time() - t_start) / 60, 3)}) + "\n")
                 logf.flush()
@@ -1014,7 +1122,7 @@ def _train(a, on_step) -> Path:
             if on_step is not None:
                 on_step(step)
             if _STOP["flag"]:
-                e, j = (epoch, i + 1) if i + 1 < n_steps else (epoch + 1, 0)
+                e, j = (epoch, i + 1) if i + 1 < ns else (epoch + 1, 0)
                 logf.close()
                 save_state(state_p, model, opt, e, j, step, rec, time.time() - t_start)
                 print(f"{rid}: sinal recebido; estado salvo na época {e}, passo {j}; saindo com {PREEMPTED}", flush=True)
@@ -1087,7 +1195,7 @@ def summarize(run_dir: str | Path) -> dict:
     emk_tval, emk_end = _at(e_tk, v_tk, t_val), _at(e_tk, v_tk, t_end)
     return {
         "run_id": info["run_id"], "model": a["model"], "frac": a["frac_unknown"], "seed": a["seed"], "lr": a["lr"],
-        "clean_from": a.get("clean_from"),
+        "clean_from": a.get("clean_from"), "clean_mode": a.get("clean_mode", "fill") if a.get("clean_from") is not None else None,
         "n_train": info["n_train"], "n_U": info["n_U"], "epochs": a["epochs"], "T": T,
         "done": (run_dir / "DONE").exists(),
         "t_val": t_val, "t_val_up2": t_val_up2, "t_val_gen": t_val_gen, "t_val_dev": t_val_dev,
@@ -1111,14 +1219,17 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m memgen.real_sft", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("prepare", help="baixa o EntityQuestions e categoriza as perguntas (SliCK)")
+    p = sub.add_parser("prepare", help="baixa o EntityQuestions (ou o PopQA) e categoriza as perguntas (SliCK)")
     p.add_argument("--model", default=DEFAULT_MODEL)
     p.add_argument("--revision", default=None, help="commit do modelo no Hub (padrão: main; o commit usado vai para o meta.json)")
     p.add_argument("--out", default="data/real_sft")
-    p.add_argument("--url", default=EQ_URL)
-    p.add_argument("--zip", default=None, help="zip local do EntityQuestions (em vez de baixar)")
-    p.add_argument("--sha256", default=EQ_SHA256, help="sha256 esperado do zip ('' para não conferir)")
-    p.add_argument("--relations", nargs="+", default=list(TRAIN_RELATIONS))
+    p.add_argument("--dataset", choices=["entityquestions", "popqa"], default="entityquestions")
+    p.add_argument("--url", default=None, help="padrão: o do conjunto escolhido")
+    p.add_argument("--zip", "--file", dest="zip", default=None,
+                   help="arquivo local (zip do EntityQuestions ou tsv do PopQA) em vez de baixar")
+    p.add_argument("--sha256", default=None, help="sha256 esperado do arquivo (padrão: o do conjunto; '' para não conferir)")
+    p.add_argument("--relations", nargs="+", default=None,
+                   help="padrão: as 12 de treino do Gekhman (EntityQuestions) ou todas as que passam no filtro (PopQA)")
     p.add_argument("--n-ex", type=int, default=10, help="conjuntos de exemplos do few-shot (Gekhman: 10)")
     p.add_argument("--k", type=int, default=4, help="exemplos por prompt (Gekhman: 4)")
     p.add_argument("--n-sample", type=int, default=16, help="amostras por conjunto com T > 0 (Gekhman: 16)")
@@ -1138,7 +1249,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--frac-unknown", type=float, required=True, help="fração de Unknown: 0, 0.25, 0.5 ou 0.75")
     t.add_argument("--seed", type=int, required=True, help="ordem dos dados (0 e 1 ficam para o piloto)")
     t.add_argument("--data-seed", type=int, default=0, help="sorteio do conjunto de SFT (o mesmo em todos os runs)")
-    t.add_argument("--n-train", type=int, default=2000)
+    t.add_argument("--n-train", type=int, default=2000,
+                   help=f"tamanho do conjunto de SFT (0: o maior múltiplo de 100 que cabe nos dados, até {N_TRAIN_MAX})")
     t.add_argument("--max-frac", type=float, default=max(FRACS), help="maior fração da grade (fixa o tamanho por relação)")
     t.add_argument("--epochs", type=int, default=50)
     t.add_argument("--batch", type=int, default=32)
@@ -1157,6 +1269,9 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--tag", default="")
     t.add_argument("--clean-from", type=int, default=None,
                    help="teste de remoção: as Unknown saem do treino a partir desta época (exploratório)")
+    t.add_argument("--clean-mode", choices=["fill", "drop"], default="fill",
+                   help="fill: a época é completada com Known (mesmo número de passos); drop: só tira as Unknown "
+                        "(a época passa uma vez pelas Known; controle da dose de Known)")
     t.add_argument("--device", default="auto")
 
     s = sub.add_parser("summarize", help="t_val, t_mem e r de runs prontos")
@@ -1177,6 +1292,8 @@ def main(argv=None, on_step=None):
         finally:
             _restore_handlers(old)
     if a.cmd == "train":
+        if a.clean_mode != "fill" and a.clean_from is None:
+            build_parser().error("--clean-mode drop pede --clean-from")
         if a.clean_from is not None and not (a.frac_unknown > 0 and 1 <= a.clean_from < a.epochs):
             build_parser().error("--clean-from pede --frac-unknown > 0 e 1 <= k < --epochs")
         return train(a, on_step)

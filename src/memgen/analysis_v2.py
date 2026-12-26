@@ -571,6 +571,34 @@ def exp_F_removal(etapa_b: str = "F_B", etapa_f: str = "F", rotulo: str = "F-B")
     return R
 
 
+def exp_F_fill_vs_drop(k: int = 2) -> list[dict]:
+    """Controle do F-B (exploratório; docs/desvios_v2.md): o ramo que completa a época com Known (F_B) contra o que
+    só tira as Unknown (F_BD), mesma seed, fração e época de remoção. Δ EM nas Known do teste no fim (fill − drop):
+    quanto da recuperação vem do reforço das Known, e não da remoção. A recuperação do drop contra o F sai no
+    exp_F_removal("F_BD")."""
+    rb, rd = RESULTS / "runs" / "v2" / "F_B", RESULTS / "runs" / "v2" / "F_BD"
+    if not (rb.exists() and rd.exists()):
+        return []
+    from memgen import real_sft
+    from memgen.plan_v2 import SEEDS
+
+    def load(root):
+        rows = [real_sft.summarize(d) for d in sorted(root.glob("rsft_*")) if (d / "DONE").exists()]
+        return pd.DataFrame([r for r in rows if r["seed"] in SEEDS and r["clean_from"] == k])
+
+    fb, fd = load(rb), load(rd)
+    if not len(fb) or not len(fd):
+        return []
+    R = []
+    for frac, g in fd.groupby("frac"):
+        src = fb[np.isclose(fb.frac, frac)].set_index("seed")
+        d = paired(src.em_test_K_end, g.set_index("seed").em_test_K_end)
+        R.append({"teste": f"F-B fill − drop: Δ EM nas Known do teste no fim, {frac:.0%} de Unknown, remoção na época {k}",
+                  "n": d[3], "estimativa": d[0], "ic90": (d[1], d[2]), "decisao": "exploratório",
+                  "extra": "> 0: parte da recuperação vem das Known extras do modo fill"})
+    return R
+
+
 def exp_B_knowledge(df: pd.DataFrame) -> list[dict]:
     """B1 numa medida de conhecimento (exploratório, pós-hoc; docs/desvios_v2.md): Δ cloze das biografias de K
     retidas no fim (ramo sem ruído − run do A com a mesma seed). Decidida depois de ver o F-B parcial, em que a
@@ -756,7 +784,12 @@ def report() -> dict:
          "F": exp_F(), "F, remoção das Unknown (adicional, fora do pré-registro)": exp_F_removal(),
          "B, medida de conhecimento (exploratório, pós-hoc)": exp_B_knowledge(df) if len(df) else [],
          "W, texto da web (exploratório)": exp_W(),
-         "F2, segundo modelo no SFT real (exploratório)": exp_F("F2", "F2") + exp_F_removal("F2_B", "F2", "F2-B")}
+         "F2, segundo modelo no SFT real (exploratório)": exp_F("F2", "F2") + exp_F_removal("F2_B", "F2", "F2-B"),
+         "FI, modelo de chat no SFT real (exploratório)": exp_F("FI", "FI") + exp_F_removal("FI_B", "FI", "FI-B"),
+         "FL, modelo maior no SFT real (exploratório)": exp_F("FL", "FL") + exp_F_removal("FL_B", "FL", "FL-B"),
+         "FQ, PopQA no SFT real (exploratório)": exp_F("FQ", "FQ") + exp_F_removal("FQ_B", "FQ", "FQ-B"),
+         "F-B, controle da dose de Known (exploratório)": exp_F_removal("F_BD", "F", "F-B só remoção") +
+                                                          exp_F_fill_vs_drop()}
     md = ["# Resultados da v2 (plano main track)\n", f"Gerado em {time.strftime('%Y-%m-%d %H:%M')}. "
           f"Runs lidos: {len(df)}. Pré-registro: docs/preregistro_v2.md.\n"]
     for k, rows in R.items():

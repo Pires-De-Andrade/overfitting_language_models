@@ -20,6 +20,12 @@ Etapas:
   FB  teste de remoção no SFT real: as Unknown saem do treino a partir da época k (exploratório)
   W   A1, A3 e B1 com texto da web (FineWeb-Edu) no lugar do TinyStories (exploratório)
   F   Pythia e SFT real
+  F2  F e F-B com um segundo modelo, de outra família (SmolLM2-1.7B; exploratório)
+  FI  F e F-B com a versão de chat do modelo do F (Qwen2.5-0.5B-Instruct; exploratório)
+  FL  F e F-B com um modelo 6x maior da mesma família (Qwen2.5-3B; exploratório)
+  FP  Pythia 2.8B e 6.9B (exploratório)
+  FQ  F e F-B com outro conjunto de perguntas: PopQA no lugar do EntityQuestions (exploratório)
+  FBD controle do F-B: só tira as Unknown, sem completar a época com Known (exploratório)
 
 Uso (CPU, de qualquer nó):
   python -m memgen.plan_v2 init            S0, P, A, B (e limpeza dos estados do B)
@@ -30,6 +36,9 @@ Uso (CPU, de qualquer nó):
   python -m memgen.plan_v2 extra C-LRx     parte do C com o melhor LR do PX (exploratório)
   python -m memgen.plan_v2 extra F-B       remoção das Unknown no SFT real (exploratório)
   python -m memgen.plan_v2 extra W         mundo com texto da web e o núcleo do A e do B nele (exploratório)
+  python -m memgen.plan_v2 extra FI FL F-pythia-big   modelo de chat, modelo maior e Pythia maior (exploratório)
+  python -m memgen.plan_v2 extra FQ        PopQA no SFT real (exploratório)
+  python -m memgen.plan_v2 extra F-BD      controle do F-B com a mesma dose de Known (exploratório)
   python -m memgen.plan_v2 status          resumo da fila por etapa
   python -m memgen.plan_v2 retry <prefixo>  devolve à fila as tarefas que falharam
   python -m memgen.plan_v2 cleanup-states <run_dir>   (tarefa do nó) apaga os estados de um run
@@ -347,6 +356,26 @@ def plan_extra(which: set[str]) -> list[dict]:
                                prepare="F2_prepare", mem_gb=F2_MEM)
                 t.update(stage="F2", priority=prio - 1)
                 T.append(t)
+    if "FI" in which:  # exploratório: o F e o F-B com a versão de chat do mesmo modelo (LR do F; desvios, 25/12)
+        T += _rsft_family("FI", FI_MODEL, F_FRACS, SEEDS, prepare_mem=16, mem_gb=20, prio=PRIO["D"] - 7)
+    if "FL" in which:  # exploratório: o F e o F-B com um modelo 6x maior da mesma família (desvios, 25/12)
+        T += _rsft_family("FL", FL_MODEL, FL_FRACS, FL_SEEDS, prepare_mem=30, mem_gb=FL_MEM, prio=PRIO["D"] - 7,
+                          prepare_prio=PRIO["D"] - 4)
+    if "FQ" in which:  # exploratório: o F e o F-B com outro conjunto de perguntas (PopQA), mesmo modelo e LR do F
+        T += _rsft_family("FQ", F_MODEL, F_FRACS, SEEDS, prepare_mem=16, mem_gb=20, prio=PRIO["D"] - 8,
+                          data="data/real_sft_popqa", prep_extra=("--dataset", "popqa"), train_extra=("--n-train", 0))
+    if "F-BD" in which:  # controle do F-B: só tira as Unknown, sem completar a época com Known (desvios, 25/12)
+        for f in (0.5, 0.75):
+            for s in SEEDS:
+                t = _rsft_task(f, s, F_LR_MAIN, "FBD", clean_from=F_B_OFF[1], root="runs/v2/F_BD", drop=True)
+                t.update(priority=PRIO["D"] - 2)
+                T.append(t)
+    if "F-pythia-big" in which:  # exploratório: o α do Pythia em 2.8B e 6.9B (um checkpoint baixado por vez)
+        for i, (size, mem) in enumerate(PYTHIA_BIG):
+            T.append({"id": f"F_pythia_{size}", "stage": "FP", "module": "memgen.pythia_memo",
+                      "args": ["run", "--model", size, "--out-root", "runs/v2/F"], "run_dir": f"runs/v2/F/pythia_{size}",
+                      "mem_gb": mem, "deps": ["F_pythia_prepare"], "affinity": "F_pythia_prepare",
+                      "priority": PRIO["D"] - 9, "order": i, "retries": 2})
     if "F" in which:  # SFT real (Gekhman): prepara os dados e roda o piloto de LR
         T.append({"id": "F_rsft_prepare", "stage": "F", "module": "memgen.real_sft",
                   "args": ["prepare", "--model", F_MODEL, "--out", "data/real_sft"],
@@ -382,17 +411,47 @@ F2_MODEL = "HuggingFaceTB/SmolLM2-1.7B"                   # F2: segundo modelo, 
 F2_MEM, F2_FRACS_B = 40, (0.5, 0.75)
 F_LR_MAIN = 1e-5                                           # o escolhido pela regra do piloto (desvios, 24/12)
 F_B_OFF = (1, 2, 4)                                        # épocas da remoção no F-B; a 2 é a primária
+FI_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"                    # FI: versão de chat do modelo do F
+FL_MODEL = "Qwen/Qwen2.5-3B"                               # FL: 6x maior, mesma família do F
+FL_MEM, FL_SEEDS, FL_FRACS = 64, (2, 3, 4), (0.0, 0.5, 0.75)
+PYTHIA_BIG = (("6.9b", 50), ("2.8b", 30))
+
+
+def _rsft_family(stage: str, model: str, fracs, seeds, *, prepare_mem: int, mem_gb: int, prio: int,
+                 prepare_prio: int | None = None, data: str = "data/real_sft", prep_extra=(), train_extra=()) -> list[dict]:
+    """Prepare (SliCK) do modelo, a grade do F com o LR do F e os ramos do F-B (k primário) em 50% e 75%.
+    Sem piloto de LR: a regra do F escolhe o menor LR com mais de 50% das Unknown ajustadas em 50 épocas,
+    e isso é conferido nos runs de 50% da própria grade (se falhar, a grade é refeita com 3e-5)."""
+    prep = f"{stage}_prepare"
+    T = [{"id": prep, "stage": stage, "module": "memgen.real_sft",
+          "args": ["prepare", "--model", model, "--out", data, *prep_extra],
+          "run_dir": f"{data}/{model.replace('/', '__')}", "mem_gb": prepare_mem, "deps": ["S0_pytest"],
+          "priority": prepare_prio or prio, "retries": 2}]
+    for f in fracs:
+        for s in seeds:
+            t = _rsft_task(f, s, F_LR_MAIN, stage, root=f"runs/v2/{stage}", model=model, prepare=prep,
+                           mem_gb=mem_gb, state_every=50, data=data, extra=train_extra)
+            t.update(priority=prio)
+            T.append(t)
+    for f in (0.5, 0.75):
+        for s in seeds:
+            t = _rsft_task(f, s, F_LR_MAIN, f"{stage}B", clean_from=F_B_OFF[1], root=f"runs/v2/{stage}_B", model=model,
+                           prepare=prep, mem_gb=mem_gb, data=data, extra=train_extra)
+            t.update(stage=stage, priority=prio - 1)
+            T.append(t)
+    return T
 
 
 def _rsft_task(frac: float, seed: int, lr: float, stage: str, clean_from: int | None = None,
                root: str = "runs/v2/F", model: str = F_MODEL, prepare: str = "F_rsft_prepare", mem_gb: int = 20,
-               state_every: int | None = None) -> dict:
+               state_every: int | None = None, data: str = "data/real_sft", extra=(), drop: bool = False) -> dict:
     from memgen.names import real_sft_id
-    rid = real_sft_id(model, frac, seed, lr, f"off{clean_from}" if clean_from is not None else "")
-    extra = ["--clean-from", clean_from] if clean_from is not None else []
+    rid = real_sft_id(model, frac, seed, lr, f"off{clean_from}{'drop' if drop else ''}" if clean_from is not None else "")
+    extra = [*extra, *(["--clean-mode", "drop"] if drop else [])]
+    extra = [*extra, *(["--clean-from", clean_from] if clean_from is not None else [])]
     se = state_every or (5 if clean_from is None else 50)
     return {"id": f"{stage}_{rid}", "stage": stage, "module": "memgen.real_sft",
-            "args": ["train", "--model", model, "--data", "data/real_sft", "--frac-unknown", frac, "--seed", seed,
+            "args": ["train", "--model", model, "--data", data, "--frac-unknown", frac, "--seed", seed,
                      "--lr", lr, "--state-every", se, "--out-root", root, *extra],
             "run_dir": f"{root}/{rid}", "mem_gb": mem_gb, "deps": [prepare], "affinity": prepare,
             "priority": PRIO.get(stage, PRIO["F"]), "order": seed, "retries": 2}

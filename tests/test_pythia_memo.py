@@ -273,3 +273,54 @@ def test_run_retoma_depois_de_sinal(tmp_path):
             pm.run("70m", sample, out, steps=steps, device="cpu", loader=FakeLoader())
     finally:
         pm.PREEMPT.clear()
+
+
+def _fake_hub(monkeypatch, repo_files):
+    """repo_files: {revisão: {arquivo: oid}}. Devolve o dict onde o snapshot_download anota o que baixou."""
+    import types
+    import huggingface_hub as hh
+    got = {}
+
+    def model_info(repo, revision, files_metadata):
+        sib = [types.SimpleNamespace(rfilename=f, lfs=types.SimpleNamespace(sha256=o) if o else None)
+               for f, o in repo_files[revision].items()]
+        return types.SimpleNamespace(sha="sha-" + revision, siblings=sib)
+    monkeypatch.setattr(hh, "HfApi", lambda: types.SimpleNamespace(model_info=model_info))
+    monkeypatch.setattr(hh, "snapshot_download",
+                        lambda repo, revision, allow_patterns, local_dir: got.update(pats=allow_patterns, rev=revision))
+    return got
+
+
+FINAL = {"config.json": None, "pytorch_model.bin": "F1", "model.safetensors": "F2"}
+
+
+@pytest.mark.parametrize("files, want", [
+    ({"config.json": None, "pytorch_model.bin": "a", "model.safetensors": "b"}, ["config.json", "pytorch_model.bin"]),
+    ({"config.json": None, "pytorch_model.bin.index.json": None, "pytorch_model-00001-of-00002.bin": "a"},
+     ["config.json", "pytorch_model.bin.index.json", "pytorch_model-*.bin"]),  # 6.9B e 12B: em partes
+    ({"config.json": None, "model.safetensors": "b"}, ["config.json", "model.safetensors"]),
+    # 2.8B: o .bin e o safetensors único do ramo são cópias do modelo final; vale o safetensors em partes
+    ({"config.json": None, "pytorch_model.bin": "F1", "model.safetensors": "F2", "model.safetensors.index.json": None,
+      "model-00001-of-00002.safetensors": "c", "model-00002-of-00002.safetensors": "d"},
+     ["config.json", "model.safetensors.index.json", "model-*.safetensors"]),
+])
+def test_download_escolhe_os_arquivos_do_checkpoint(tmp_path, monkeypatch, files, want):
+    got = _fake_hub(monkeypatch, {"main": FINAL, f"step{pm.FINAL_STEP}": FINAL, "step128": files})
+    r = pm.HubCheckpoints("2.8b", tmp_path).fetch(128)
+    assert got["pats"] == want and r["sha"] == "sha-step128" and r["step"] == 128 and r["pesos"] == want[1]
+
+
+def test_passo_so_com_copia_do_final_e_trocado(tmp_path, monkeypatch):
+    own = lambda o: {"config.json": None, "pytorch_model.bin": o}
+    hub = {"main": FINAL, f"step{pm.FINAL_STEP}": FINAL, "step25000": own("x25"), "step26000": FINAL,
+           "step27000": own("x27"), "step61000": {"config.json": None, "pytorch_model.bin": "F1"}, "step60000": own("x60"),
+           "step62000": FINAL, "step93000": own("x93")}
+    _fake_hub(monkeypatch, hub)
+    ld = pm.HubCheckpoints("2.8b", tmp_path)
+    with pytest.raises(pm.MissingCheckpoint):
+        ld.fetch(26000)
+    steps, subs = ld.resolve([26000, 61000, 93000, pm.FINAL_STEP])
+    assert subs == {26000: 25000, 61000: 60000} and steps == [25000, 60000, 93000, pm.FINAL_STEP]
+    # o vizinho já está na grade: usa o outro lado
+    steps, subs = ld.resolve([25000, 26000])
+    assert subs == {26000: 27000} and steps == [25000, 27000]

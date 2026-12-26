@@ -4,10 +4,10 @@
 [plano main track](plano_main_track.md) e do [pré-registro v2](preregistro_v2.md). Não muda nenhum teste
 registrado: muda a ordem, o calendário e os critérios de venue.*
 
-## 0.1 Estado em 25/12/2026, 15h
+## 0.1 Estado em 26/12/2026, 11h
 
-A computação andou mais rápido que o previsto: A, B, C, E, E-B, F e os pilotos já terminaram. Falta só o D, que
-espera o registro das previsões no OSF.
+A computação andou mais rápido que o previsto: tudo o que foi registrado terminou, D incluído. Rodam ainda o F2
+(SmolLM2-1.7B) e o Pythia 6.9B, e o Pythia 2.8B está sendo refeito (o Hub serve pesos errados em 17 checkpoints).
 
 | Etapa | Runs | Estado | Terminou em |
 |---|---|---|---|
@@ -16,9 +16,13 @@ espera o registro das previsões no OSF.
 | B | 60 ramos + 20 limpezas | Feito | 24/12 8h |
 | C | 60 | Feito | 25/12 15h |
 | D_fit | 1 | Feito: `prereg/D_previsoes.json` (texto do OSF em `prereg/osf_registro_D_en.txt`) | 25/12 15h |
-| D | 10 | Travado até existir `prereg/OSF_URL_D` (pendência 5) | |
+| D | 10 | Feito (registrado no OSF em 25/12) | 26/12 0h |
+| CX, W, FI, FL, FQ | 25 + 46 + 31 + 16 + 31 | Feitos | 26/12 2h |
+| F2 (SmolLM2-1.7B) | 3 + 30 | Piloto feito (LR 1e-5); grade rodando | |
+| FP (Pythia 2.8B e 6.9B) | 2 | 2.8B sendo refeito; 6.9B rodando | |
 | E e E-B | 15 + 30 | Feitos | 24/12 12h30 |
 | F (Pythia e SFT real) | 4 + 20 | Feitos | 24/12 19h |
+| F-B (remoção no SFT real) | 45 | Feito | 25/12 16h |
 
 Resultados até aqui (`analysis_v2 report`; detalhes em `results/v2/`):
 - **A1:** t_val não se move com ρ = 30% em nenhum tipo de ruído. Tokens: Δlog10 t_val = −0,009 [−0,019; 0,002].
@@ -33,6 +37,23 @@ Resultados até aqui (`analysis_v2 report`; detalhes em `results/v2/`):
   sobe ~19 pontos com 20% e ~32 com 40%.
 - **F:** no SFT real, r = 0,43 a 0,50, e a queda nas Known do teste cresce com a fração de Unknown (7, 13 e 21
   pontos). No Pythia, α ≈ 0,96 a 1,21 (≈ 0,82 com covariáveis de previsibilidade).
+- **F-B (completo, n = 5):** tirar as Unknown na época 2 recupera +5,1, +10,5 e +19,5 pontos de EM nas Known do
+  teste (25%, 50% e 75% de Unknown), 92% a 102% do dano. Na época 1, 89% a 100%; na época 4, 82% a 85%. As medidas
+  de perda do B1 e do E-B dão "equivalente" em todas as 9 condições: a perda não vê a recuperação. Controle da
+  dose de Known (FBD, só tira as Unknown, sem completar a época): recupera 86% e 91% do dano (50% e 75%), e a
+  diferença para o F-B (fill − drop) é +0,008 [−0,004; 0,021] e +0,002 [−0,003; 0,007]. A recuperação vem da
+  remoção, não do reforço das Known; o F-B pode ser descrito como remoção.
+- **D (pré-registrado):** critério primário não confirmado nas duas condições; o secundário (erro de no máximo 2×)
+  passa nas duas. 25M com 40M tokens: d* observado 6,46 contra 5,38 previsto (erro de 1,2×). 150M com 20M tokens:
+  2,22 contra 3,47 (erro de 1,6×). O intervalo de 90% só tinha a variação entre seeds do C (±2%), não o erro
+  de extrapolar a lei; a lei acerta a direção e a ordem de grandeza.
+- **CX:** com o LR do PX, o d* muda pouco em 4 de 5 condições (1,57 a 6,30 contra 1,83 a 4,95) e cai de 4,77
+  para 2,84 em 85M com 5M tokens. O d* depende do LR em até ~1,7×; vai como limitação.
+- **W (texto da web):** t_val não se move com 30% de ruído (equivalente); r = −0,35 e −0,43 (a memorização vem
+  antes do ótimo de validação); remover o ruído não muda a degradação.
+- **FI, FL e FQ:** o padrão do F se repete no modelo de chat (r 0,47 a 0,61), no Qwen 3B (r 0,46 a 0,52, n = 3)
+  e no PopQA (r 0,46 a 0,67). Tirar as Unknown na época 2 recupera 92% a 94% do dano (FI), 104% a 118% (FL) e
+  86% a 111% (FQ).
 - **PX:** em todos os tamanhos o melhor LR ficou 2× a 4× acima da grade. A PPL mínima é 1,2% a 3,0% menor
   que com o LR usado no C. Isso vai como limitação (ver [desvios_v2.md](desvios_v2.md)).
 
@@ -50,9 +71,13 @@ exploratórias, todas registradas em [desvios_v2.md](desvios_v2.md) antes de qua
 | CX | A lei de dose muda com o LR fora da borda da grade? 25M e 85M (5M e 20M tokens) e 300M (5M) com o melhor LR do PX | 25 | 8 a 120 min cada |
 | W | A1, A3 e B1 valem com texto da web? O mesmo pré-treino com FineWeb-Edu no lugar do TinyStories | 35 + mundo | ~30 min cada |
 | F2 | O F e o F-B valem em outra família? SmolLM2-1.7B, com o LR escolhido pela regra do piloto do F | 2 + 30 | ~30 min cada |
+| FI | O F e o F-B valem num modelo de chat? Qwen2.5-0.5B-Instruct, LR do F | 1 + 30 | ~10 min cada |
+| FL | E num modelo 6x maior da mesma família? Qwen2.5-3B, 3 frações e 3 seeds, LR do F | 1 + 15 | ~1 h cada |
+| FQ | E com outro conjunto de perguntas? PopQA no lugar do EntityQuestions, mesmo modelo e LR do F | 1 + 30 | ~10 min cada |
+| FP | O α do Pythia continua nos tamanhos maiores? Pythia 2.8B e 6.9B | 2 | ~5 h e ~12 h (download) |
 
-Ordem na fila: D (quando liberado), F-B, W, CX e F2. A fila é acompanhada a cada 5 minutos, e as falhas são
-corrigidas na hora. O D continua esperando `prereg/OSF_URL_D`.
+Ordem na fila: D, F-B, W, CX e F2; depois FI, FL, FQ e FP (entraram em 25/12, à noite). Os prepares do F2, do FL e do FQ têm prioridade alta, para as cadeias longas começarem cedo. A fila é acompanhada a cada 5 minutos, e as falhas são
+corrigidas na hora. O D foi registrado no OSF em 25/12 e entrou na fila na mesma hora.
 
 ## 0. O que muda em relação ao plano main track
 
@@ -84,7 +109,7 @@ Estado em 25/12: 1 a 4 resolvidas; a 5 é a única que segura a fila.
 | 2 | Rodar `slurm/dgx/bench.py 6M 25M 85M 150M 300M` numa H100 | Calibrar as estimativas da seção 3, que vêm da L40S e de contas de FLOPs. **Dispensado:** os tempos reais de todos os tamanhos estão na seção 3 |
 | 3 | Quando o P_LR terminar, ler `shared/results/pilot/lr_por_tamanho.json` e conferir `na_borda` para cada tamanho | A tarefa `P_stage_C` cria o C e o D sozinha. Se o LR escolhido estiver na borda da grade, o pré-registro manda relatar (na v1, 8e-4 estava na borda). **Feito:** os 5 tamanhos ficaram na borda. O piloto estendido (PX, exploratório) mostrou o ótimo 2× a 4× acima, com PPL 1,2% a 3,0% menor |
 | 4 | Pôr na fila o SFT real: `plan_v2 extra F-main 1e-5` | O LR já foi escolhido (desvios, 24/12), mas a grade do F não entra sozinha na fila. **Feito:** os 20 SFTs terminaram em 24/12 |
-| 5 | Combinar quem sobe as previsões do D no OSF e grava `prereg/OSF_URL_D` | É um passo manual no meio das festas. Sem ele, o D fica parado. **Aberto:** o `D_fit` grava `prereg/D_previsoes.json` por volta das 14h40 de 25/12. Do upload ao fim do D são umas 5 a 8 h |
+| 5 | Combinar quem sobe as previsões do D no OSF e grava `prereg/OSF_URL_D` | É um passo manual no meio das festas. Sem ele, o D fica parado. **Feito em 25/12:** registro no OSF e `prereg/OSF_URL_D` gravado. O `D_fit` gravou `prereg/D_previsoes.json` por volta das 14h40 de 25/12. Do upload ao fim do D são umas 5 a 8 h |
 
 ## 2. Ordem de execução na fila
 

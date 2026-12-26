@@ -90,6 +90,7 @@ Saída em <out-root>/pythia_<modelo>/ (pythia_<modelo>-v0/ com --suite v0):
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import math
@@ -448,12 +449,30 @@ def score_suffix(model, tokens: np.ndarray, batch: int = 512, device="cuda") -> 
     return ml == SUFFIX, ml, loss
 
 
+class MissingCheckpoint(RuntimeError):
+    """O ramo stepN do Hub não tem pesos próprios (só cópias do modelo final)."""
+
+
+# conjuntos de pesos, na ordem de preferência: (arquivo que define o conjunto, padrões a baixar).
+# Os .bin são fp16; os safetensors únicos desses repositórios costumam estar em fp32 (2x maiores).
+WEIGHT_SETS = (("pytorch_model.bin", ("pytorch_model.bin",)),
+               ("pytorch_model.bin.index.json", ("pytorch_model.bin.index.json", "pytorch_model-*.bin")),
+               ("model.safetensors.index.json", ("model.safetensors.index.json", "model-*.safetensors")),
+               ("model.safetensors", ("model.safetensors",)))
+
+
 class HubCheckpoints:
-    """Baixa, carrega e apaga checkpoints stepN de EleutherAI/pythia-<size>, um por vez."""
+    """Baixa, carrega e apaga checkpoints stepN de EleutherAI/pythia-<size>, um por vez.
+
+    No pythia-2.8b, vários ramos stepN trazem o pytorch_model.bin (ou o model.safetensors) do modelo final; os
+    pesos certos do passo ficam em outro arquivo do mesmo ramo (safetensors em partes) ou não existem. Por isso o
+    conjunto de pesos é escolhido pelo hash LFS: nenhum arquivo pode ser igual a um arquivo do modelo final.
+    """
 
     def __init__(self, size: str, root: Path, dtype: str = "float32", device: str = "cuda", suite: str = "v1"):
         name = f"pythia-{size}" + ("-v0" if suite == "v0" else "")
         self.repo, self.root, self.dtype, self.device = f"EleutherAI/{name}", Path(root) / name, dtype, device
+        self._final = None
 
     def dest(self, step: int) -> Path:
         return self.root / f"step{step}"
@@ -465,20 +484,65 @@ class HubCheckpoints:
                 if p.name != f"step{keep}":
                     shutil.rmtree(p, ignore_errors=True)
 
+    def _files(self, rev: str) -> tuple[str, dict]:
+        """(sha do commit, {arquivo: sha256 LFS ou None}) do ramo `rev`."""
+        from huggingface_hub import HfApi
+        info = _retry(lambda: HfApi().model_info(self.repo, revision=rev, files_metadata=True),
+                      what=f"{self.repo}@{rev}")
+        return info.sha, {s.rfilename: (s.lfs.sha256 if getattr(s, "lfs", None) else None) for s in info.siblings}
+
+    def final_oids(self) -> set:
+        if self._final is None:
+            self._final = set()
+            for rev in ("main", f"step{FINAL_STEP}"):
+                self._final |= {v for v in self._files(rev)[1].values() if v}
+        return self._final
+
+    def choose(self, step: int, files: dict) -> tuple[str, ...] | None:
+        """Padrões do primeiro conjunto de pesos do ramo que não seja cópia do modelo final (None se não houver)."""
+        for key, pats in WEIGHT_SETS:
+            if key not in files:
+                continue
+            weights = [n for n in files if n.endswith((".bin", ".safetensors")) and any(fnmatch.fnmatch(n, p) for p in pats)]
+            if not weights:
+                continue
+            if step != FINAL_STEP and any(files[n] in self.final_oids() for n in weights):
+                continue
+            return ("config.json",) + pats
+        return None
+
+    def resolve(self, steps: list[int], max_shift: int = 3) -> tuple[list[int], dict]:
+        """Troca cada passo sem pesos próprios pelo passo disponível mais próximo que tenha (até max_shift posições
+        em AVAILABLE_STEPS). Devolve (passos, {passo pedido: passo usado})."""
+        out, subs = [], {}
+        for s in steps:
+            if s == FINAL_STEP or self.choose(s, self._files(f"step{s}")[1]) is not None:
+                out.append(s)
+                continue
+            i = AVAILABLE_STEPS.index(s)
+            near = sorted((abs(j - i), AVAILABLE_STEPS[j]) for j in range(max(1, i - max_shift), min(len(AVAILABLE_STEPS), i + max_shift + 1)) if j != i)
+            for _, c in near:
+                if c not in steps and c not in out and self.choose(c, self._files(f"step{c}")[1]) is not None:
+                    out.append(c)
+                    subs[s] = c
+                    break
+            else:
+                raise MissingCheckpoint(f"{self.repo}: step{s} e vizinhos sem pesos próprios")
+        return sorted(out), subs
+
     def fetch(self, step: int) -> dict:
-        from huggingface_hub import HfApi, snapshot_download
+        from huggingface_hub import snapshot_download
         t0 = time.time()
-        info = _retry(lambda: HfApi().model_info(self.repo, revision=f"step{step}"), what=f"{self.repo}@step{step}")
-        names = {s.rfilename for s in info.siblings}
-        if "pytorch_model.bin" in names:  # fp16; os safetensors desses repositórios estão em fp32 (2x maiores)
-            pats = ["config.json", "pytorch_model.bin"]
-        else:
-            pats = ["config.json", "model.safetensors", "model-*.safetensors", "model.safetensors.index.json"]
+        sha, files = self._files(f"step{step}")
+        pats = self.choose(step, files)
+        if pats is None:
+            raise MissingCheckpoint(f"{self.repo}@step{step}: só há cópias do modelo final")
         dest = self.dest(step)
-        _retry(lambda: snapshot_download(self.repo, revision=info.sha, allow_patterns=pats, local_dir=dest),
+        _retry(lambda: snapshot_download(self.repo, revision=sha, allow_patterns=list(pats), local_dir=dest),
                what=f"{self.repo}@step{step}")
         size = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())
-        return {"step": step, "path": str(dest), "sha": info.sha, "bytes": size, "download_s": round(time.time() - t0, 1)}
+        return {"step": step, "path": str(dest), "sha": sha, "bytes": size, "download_s": round(time.time() - t0, 1),
+                "pesos": pats[1]}
 
     def load(self, fetched: dict):
         import torch
@@ -571,8 +635,14 @@ def run(size: str, sample: str | Path = "data/pythia/sample.parquet", out_root: 
     _write_json(rj, info)
     _write_parquet(meta, run_dir / "sample_meta.parquet")
 
-    pending = [s for s in steps if not (parts / f"step{s:06d}.parquet").exists()]
     loader = loader or HubCheckpoints(size, Path(ckpt_root), dtype, device, suite)
+    if hasattr(loader, "resolve"):
+        steps, subs = loader.resolve(steps)
+        info.update(steps=steps, substituicoes={str(k): v for k, v in subs.items()})
+        if subs:
+            print(f"[{name}] passos sem pesos próprios no Hub, trocados: {subs}", flush=True)
+        _write_json(rj, info)
+    pending = [s for s in steps if not (parts / f"step{s:06d}.parquet").exists()]
     if hasattr(loader, "clean"):
         loader.clean(keep=pending[0] if pending else None)
     base = pd.DataFrame({"seq_idx": meta["seq_idx"].to_numpy(np.int64), "dup_count": meta["dup_count"].to_numpy(np.int64),
@@ -599,7 +669,7 @@ def run(size: str, sample: str | Path = "data/pythia/sample.parquet", out_root: 
             torch.cuda.empty_cache()
         part = base.assign(step=np.int32(s), em=em, match_len=ml, loss=loss)[MEMO_COLS]
         _write_parquet(part, parts / f"step{s:06d}.parquet")
-        info["checkpoints"][str(s)] = {kk: fetched.get(kk) for kk in ("sha", "bytes", "download_s")} | {
+        info["checkpoints"][str(s)] = {kk: fetched.get(kk) for kk in ("sha", "bytes", "download_s", "pesos")} | {
             "load_s": round(t_load, 1), "eval_s": round(t_eval, 1), "em": float(em.mean()),
             "loss": float(loss.mean()), "fim": time.strftime("%Y-%m-%d %H:%M:%S")}
         _write_json(rj, info)
