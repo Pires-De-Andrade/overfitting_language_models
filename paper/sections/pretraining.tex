@@ -80,6 +80,7 @@ So $r$ alone cannot tell whether memorization causes the degradation; the next t
 Experiment B branches the random-token runs with $\rho\in\{1\%,10\%\}$ and $d\in\{1,16\}$ at epochs 2, 4 and 8 and continues without noise up to epoch 60 (60 branches).
 In the four registered primary tests (removal at epoch 4), the change in the overfitting gap is \emph{equivalent} to zero (Table~\ref{tab:registered}), and so are the eight secondary tests at epochs 2 and 8 (Figure~\ref{fig:removal}a and Appendix Table~\ref{tab:b1full}).
 Two primary effects differ from zero but are small: with $\rho=10\%$, removal shrinks $G$ by about 6\% at $d=1$ ($p_{\text{Holm}}=0.0014$) and 2.5\% at $d=16$ ($p_{\text{Holm}}=0.0022$); across all 12 tests, the lowest 90\% CI bound is $-0.032$, a $G$ about 7\% smaller.
+It also holds for the 85M model and for shuffled-story and biography noise (exploratory; Table~\ref{tab:bx}).
 A post hoc knowledge measure tells the same story (Figure~\ref{fig:removal}b): removing the noise changes the cloze accuracy on held-out templates of known people by $-1.1$ to $+0.1$ points at epoch 4.
 In pretraining, the model memorizes the noise (\S\ref{sec:dose}), but that is not what makes validation degrade.
 

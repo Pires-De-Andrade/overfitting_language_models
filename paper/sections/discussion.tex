@@ -14,3 +14,5 @@ This would predict that patternless data that resembles the clean data more clos
 For fine-tuning on factual data, early stopping on validation loss is not enough: in our runs it would not detect a loss of about 20 points on known facts, nor its recovery.
 Monitoring accuracy on held-out known facts, and removing examples the model does not know once they start to be fitted, are cheap and effective.
 For pretraining, our results argue against reading a rise of validation loss after its minimum as a sign that the model is memorizing noise: in our setting, the noise was memorized, but removing it did not change the rise.
+
+\label{end:discussion}

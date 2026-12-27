@@ -231,6 +231,27 @@ $\rho$, $d$ & $k$ & B1 & 90\% CI & $\Delta\log_{10}\tval$ \\
 
 \begin{table}[h]
 \centering
+\small
+\begin{tabular}{@{}llrl@{}}
+\toprule
+Run & $\rho$, $d$ & B1 & 90\% CI \\
+\midrule
+85M, tok. & 1\%, 1 & $-0.010$ & $[-0.023, 0.004]$ \\
+ & 1\%, 16 & $-0.005$ & $[-0.008, -0.002]$ \\
+ & 10\%, 1 & $-0.033$ & $[-0.042, -0.023]$ \\
+ & 10\%, 16 & $-0.016$ & $[-0.023, -0.009]$ \\
+25M, shuf. & 10\%, 1 & $-0.030$ & $[-0.032, -0.028]$ \\
+ & 10\%, 16 & $-0.008$ & $[-0.013, -0.003]$ \\
+25M, bios & 10\%, 1 & $-0.009$ & $[-0.017, -0.001]$ \\
+ & 10\%, 16 & $-0.009$ & $[-0.016, -0.002]$ \\
+\bottomrule
+\end{tabular}
+\caption{B-X (exploratory): the B1 test with removal at epoch 4 in two more settings, 5 seeds each (tok.: random tokens; shuf.: shuffled stories; bios: biographies). The 85M model uses the LR of the registered pilot rule ($10^{-3}$); each source run is a new run with the design of A that saves its state at epoch 4. All eight are \emph{equivalent} ($\varepsilon=\log_{10}1.5$).}
+\label{tab:bx}
+\end{table}
+
+\begin{table}[h]
+\centering
 \footnotesize
 \setlength\tabcolsep{3pt}
 \begin{tabular}{@{}llrll@{}}

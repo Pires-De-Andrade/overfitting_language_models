@@ -314,3 +314,8 @@ local antes de enviar: `eldan2023tinystories`, `penedo2024fineweb`, `sciavolino2
 `mallen2023popqa`, `qwen2025qwen25`, `allal2025smollm2`, `biderman2023pythia`, `black2022gptneox`,
 `he2016resnet`, `krizhevsky2009cifar`, `schuirmann1987tost`, `lakens2017equivalence`,
 `loshchilov2019adamw`. A licença ODC-By do FineWeb-Edu citada na Ethics também deve ser conferida.
+
+
+## B-X (27/12)
+
+Números da Tabela `tab:bx` e da frase do B1 em `pretraining.tex`: seção "Exp. B-X" de `results/v2/resultados_v2.md` (8 linhas, todas "remover não muda a degradação"). O `\todo` do B-X em Limitations foi resolvido. Para caber nas 8 páginas, a tabela do apêndice não traz o Δlog10 t_val (está no relatório). O fim da Discussion é marcado por `\label{end:discussion}`: confira no `main.aux` que a página é 8.

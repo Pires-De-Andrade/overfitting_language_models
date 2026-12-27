@@ -3,7 +3,7 @@
 
 \paragraph{Scale and regime.}
 The controlled models have at most 300M parameters and are trained for many epochs on at most 80M tokens.
-The removal test in pretraining (B1 and W) used only the 25M model \todo{B-X: removal with the 85M model and with shuffled-story and biography noise is running}.
+The removal test in pretraining covers the 25M and 85M models and three noise types (B1, W and the exploratory B-X); we did not run it on larger pretrained models.
 Real-model SFT covers two model families and 0.5B to 3B parameters; the 3B model has only 3 seeds, and the second family recovers less (78\% to 84\%).
 The Pythia analysis (160M to 6.9B) is observational.
 Our conclusions may not hold for single-epoch pretraining at scale.

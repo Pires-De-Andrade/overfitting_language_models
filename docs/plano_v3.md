@@ -4,9 +4,9 @@
 [plano main track](plano_main_track.md) e do [pré-registro v2](preregistro_v2.md). Não muda nenhum teste
 registrado: muda a ordem, o calendário e os critérios de venue.*
 
-## 0.1 Estado em 26/12/2026, 21h
+## 0.1 Estado em 27/12/2026, 15h
 
-Toda a fila terminou (674 tarefas), incluindo o F2 e o Pythia 2.8B e 6.9B. O 2.8B foi refeito porque o Hub
+Toda a fila terminou (794 tarefas), incluindo o F2, o Pythia 2.8B e 6.9B e o B-X. O 2.8B foi refeito porque o Hub
 serve os pesos do modelo final em 17 checkpoints (ver desvios de 26/12).
 
 | Etapa | Runs | Estado | Terminou em |
@@ -20,6 +20,7 @@ serve os pesos do modelo final em 17 checkpoints (ver desvios de 26/12).
 | CX, W, FI, FL, FQ | 25 + 46 + 31 + 16 + 31 | Feitos | 26/12 2h |
 | F2 (SmolLM2-1.7B) | 3 + 30 | Feito (LR 1e-5 pelo piloto) | 26/12 12h45 |
 | FP (Pythia 2.8B e 6.9B) | 2 | Feito (2.8B refeito com os pesos certos) | 26/12 20h |
+| B-X (remoção com 85M e com shuffled e bios) | 40 + 40 | Feito | 27/12 3h45 |
 | E e E-B | 15 + 30 | Feitos | 24/12 12h30 |
 | F (Pythia e SFT real) | 4 + 20 | Feitos | 24/12 19h |
 | F-B (remoção no SFT real) | 45 | Feito | 25/12 16h |
@@ -54,6 +55,10 @@ Resultados até aqui (`analysis_v2 report`; detalhes em `results/v2/`):
 - **FI, FL e FQ:** o padrão do F se repete no modelo de chat (r 0,47 a 0,61), no Qwen 3B (r 0,46 a 0,52, n = 3)
   e no PopQA (r 0,46 a 0,67). Tirar as Unknown na época 2 recupera 92% a 94% do dano (FI), 104% a 118% (FL) e
   86% a 111% (FQ).
+- **B-X (remoção no pré-treino com 85M e outros ruídos, exploratório):** os 8 testes dão "equivalente", como o B1.
+  85M com tokens: −0,010, −0,005, −0,033 e −0,016 (ρ 1% e 10%, d 1 e 16). 25M com shuffled: −0,030 e −0,008; com
+  bios: −0,009 e −0,009. O maior efeito (−0,033, G ~7% menor) fica longe de ε = 0,176. Remover o ruído não muda a
+  degradação também em 85M e com os três tipos de ruído.
 - **FP (Pythia 2.8B e 6.9B):** α = 0,92 [0,90; 0,94] e 0,88 [0,87; 0,89] (0,78 e 0,76 com previsibilidade). Na
   série completa, 160M a 6.9B, o α cai devagar com o tamanho: 1,21, 1,01, 0,96, 0,97, 0,92 e 0,88. A EM final
   bate com os escores oficiais em 86% a 93% das sequências, como esperado para o v1.
