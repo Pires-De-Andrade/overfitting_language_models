@@ -1,0 +1,97 @@
+\section{Beyond the controlled setting}
+\label{sec:language}
+
+We now ask whether the decoupling holds on web text instead of simple stories, and what the removal test says where the patternless data are natural-language facts: SFT of real models on questions they cannot answer.
+All analyses in this section are exploratory; each was added and documented before its first run (Appendix~\ref{app:deviations}), except where stated.
+
+\subsection{Web text}
+\label{sec:web}
+
+Experiment W repeats A1, A3 and B1 with the 25M model on FineWeb-Edu \citep{penedo2024fineweb} instead of TinyStories (35 runs: clean, random tokens at $\rho\in\{10\%,30\%\}$ with $d\in\{1,16\}$, and removal at epoch 4 from $\rho=10\%$).
+The results match TinyStories: noise at $\rho=30\%$ does not move $\tval$ ($-0.016$ $[-0.040, 0.008]$, \emph{equivalent}), and the minimum perplexity rises slightly ($0.021$ $[-0.000, 0.042]$).
+As in A3, noise seen 16 times per epoch is memorized before the optimum with the registered definition ($r=-0.347$ and $-0.425$, \emph{different}).
+Removing the noise leaves $G$ unchanged ($0.001$ $[-0.003, 0.005]$ at $d=1$ and $0.000$ $[-0.002, 0.003]$ at $d=16$, both \emph{equivalent}; Figure~\ref{fig:removal}a).
+
+\subsection{Real SFT: removing unknown facts}
+\label{sec:sft}
+
+\paragraph{Design.}
+We follow \citet{gekhman2024finetuning}, with questions from 12 relations of EntityQuestions \citep{sciavolino2021entityquestions}.
+Each training question is labeled Known or Unknown for the base model with a simplified SliCK procedure: Unknown if neither greedy nor sampled answers with ten 4-shot prompts are ever correct.
+The SFT set has 2{,}000 questions, with 0\%, 25\%, 50\% or 75\% Unknown.
+We fine-tune Qwen2.5-0.5B \citep{qwen2025qwen25} fully for 50 epochs with a constant LR of $10^{-5}$ (chosen by the registered pilot rule) and 5 seeds (registered as exploratory).
+$\tval$ is the evaluation with the highest exact match (EM) on the held-out test questions, and $\tmem$ is the first evaluation at which more than 50\% of the Unknown training questions are fitted.
+
+\paragraph{Timing and damage.}
+Unknown questions are fitted after the optimum: $r=0.431$, $0.489$ and $0.497$ at 25\%, 50\% and 75\% Unknown, all \emph{different} from 0 (Table~\ref{tab:sft}), so $\tmem$ comes 2.7 to 3.1 times later than $\tval$.
+From $\tval$ to the end, EM on Known test questions drops by 7.4, 13.3 and 20.7 points, growing with the share of Unknown, which replicates \citet{gekhman2024finetuning} and \citet{kaplan2026finetuning}.
+
+\paragraph{Removal (F-B).}
+We branch each run at epoch $k\in\{1,2,4\}$ and remove the Unknown questions from then on, filling each epoch with Known questions up to the same number of steps.
+The primary $k=2$ lies between $\tval$ and $\tmem$.
+At the end of training, Known test EM is higher in the branch by 5.1 $[3.0, 7.2]$, 10.5 $[9.7, 11.3]$ and 19.5 $[18.3, 20.7]$ points.
+Relative to the damage, defined as the paired difference from the run with 0\% Unknown, this recovers 102\%, 94\% and 92\%.
+Removal works at every branch point, but less when it comes later: 89\% to 100\% at $k=1$ and 82\% to 85\% at $k=4$.
+
+\paragraph{Is it removal, or more Known data?}
+Adding Known examples late in training already reduces the damage \citep{dang2026knownpatch}, and F-B adds Known examples to fill each epoch.
+The FBD control only drops the Unknown questions, as in the pretraining branches, so each epoch passes once over the same Known set.
+It recovers 9.7 $[8.7, 10.8]$ and 19.3 $[18.3, 20.3]$ points at 50\% and 75\% Unknown (86\% and 91\% of the damage), and the paired difference between filling and dropping is $+0.8$ $[-0.4, 2.1]$ and $+0.2$ $[-0.3, 0.7]$ points.
+The recovery comes from removing the Unknown questions, not from extra Known ones.
+
+\paragraph{The loss does not see it.}
+On the test loss, the registered B1 statistic is \emph{equivalent} in all 9 F-B conditions, with point estimates between $+0.033$ and $+0.106$, that is, a slightly \emph{larger} overfitting gap after removal (Figure~\ref{fig:removal}a).
+The E-B statistic (median test loss after removal) is also \emph{equivalent} in all 9.
+A loss-based criterion would call the removal inconsequential while Known EM recovers by up to 20.0 points.
+Loss tracks knowledge poorly in continual pretraining \citep{mousavi2026loss,liao2025forgetting}; here the same gap appears in SFT, and it hides a large, causal effect.
+In pretraining, by contrast, the knowledge measure does not move either (\S\ref{sec:b1}), so the decoupling there is not a loss artifact.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength\tabcolsep{3.5pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Model, data & U & $r$ & Drop & $\Delta$EM & Rec. \\
+\midrule
+\multirow{3}{*}{0.5B, EQ} & 25\% & 0.431 & 7.4 & 5.1 & 102\% \\
+ & 50\% & 0.489 & 13.3 & 10.5 & 94\% \\
+ & 75\% & 0.497 & 20.7 & 19.5 & 92\% \\
+\multirow{2}{*}{\quad drop only (FBD)} & 50\% & & & 9.7 & 86\% \\
+ & 75\% & & & 19.3 & 91\% \\
+\midrule
+\multirow{3}{*}{0.5B-Instruct, EQ} & 25\% & 0.473 & 6.5 & & \\
+ & 50\% & 0.607 & 13.7 & 11.1 & 92\% \\
+ & 75\% & 0.481 & 20.5 & 21.1 & 94\% \\
+\midrule
+\multirow{2}{*}{3B, EQ ($n=3$)} & 50\% & 0.519 & 16.2 & 11.8 & 118\% \\
+ & 75\% & 0.460$^{\dagger}$ & 21.6 & 17.9 & 104\% \\
+\midrule
+\multirow{3}{*}{0.5B, PopQA} & 25\% & 0.670 & 10.9 & & \\
+ & 50\% & 0.462 & 13.7 & 10.9 & 111\% \\
+ & 75\% & 0.506 & 15.5 & 13.6 & 86\% \\
+\midrule
+\multirow{3}{*}{SmolLM2-1.7B, EQ} & 25\% & 0.284$^{\dagger}$ & 6.7 & & \\
+ & 50\% & 0.364 & 12.5 & 7.9 & 78\% \\
+ & 75\% & 0.457 & 16.1 & 13.8 & 84\% \\
+\bottomrule
+\end{tabular}
+\caption{Real SFT (exploratory). U: share of Unknown questions. $r=\log_{10}(\tmem/\tval)$, all \emph{different} from 0 except $^{\dagger}$ (\emph{inconclusive}). Drop: Known test EM at $\tval$ minus at the end (points). $\Delta$EM: Known test EM at the end, branch without Unknown from epoch 2 minus the run that keeps them (points; CIs in Figure~\ref{fig:removal}b). Rec.: $\Delta$EM as a share of the damage relative to the 0\%-Unknown run. Qwen2.5 models except SmolLM2; EQ: EntityQuestions.}
+\label{tab:sft}
+\end{table}
+
+\paragraph{Other models and data.}
+We repeated F and the $k=2$ removal (at 50\% and 75\% Unknown) with four variations (Table~\ref{tab:sft}): the instruction-tuned Qwen2.5-0.5B-Instruct (same ``Q:/A:'' prompt, no chat template), the 6$\times$ larger Qwen2.5-3B (3 seeds), PopQA \citep{mallen2023popqa} instead of EntityQuestions (split by subject), and SmolLM2-1.7B \citep{allal2025smollm2}, a base model of another family.
+All use the LR of F: the registered rule still holds on the 50\% runs of the first two, and a pilot with that rule chose it for SmolLM2.
+In the three Qwen2.5 variations, $r$ is 0.460 to 0.670 and removal recovers 86\% to 118\% of the damage.
+With SmolLM2, $r$ is 0.284 to 0.457 (\emph{inconclusive} at 25\%), and removal recovers 7.9 $[7.1, 8.8]$ and 13.8 $[12.9, 14.7]$ points, 78\% and 84\% of the damage: less than with any Qwen2.5 model, but still most of it.
+In every case the loss-based statistics stay \emph{equivalent} (Figure~\ref{fig:removal}a).
+
+\subsection{Pythia: dose in a real pretraining run}
+\label{sec:pythia}
+
+Finally, we asked whether the dose exponent appears in a model trained on natural text (exploratory, as registered).
+For Pythia \citep{biderman2023pythia}, we drew a case-cohort sample of 53{,}687 Pile sequences in 8 bins of duplicate count, measured exact memorization of a 32-token suffix at 24 checkpoints, and fitted the same log-normal model of the time to memorize against the duplicate count.
+The exponent falls slowly with size: 1.209, 1.005, 0.964, 0.970, 0.916 and 0.877 for 160M, 410M, 1B, 1.4B, 2.8B and 6.9B parameters (all 90\% CIs within $\pm0.02$), close to the controlled $\alpha=0.963$; with covariates for predictability (compression ratio and unique tokens) it is 0.755 to 0.937.
+Here the dose counts duplicates in a corpus seen about once, not copies per epoch, and the controlled $\alpha$ depends on the definition of $\tmem$ (\S\ref{sec:law}), so the agreement is suggestive rather than a test.
+For pythia-2.8b, the main weight file of 17 of these checkpoints on the Hub holds the final model, which we corrected (Appendix~\ref{app:hparams}).

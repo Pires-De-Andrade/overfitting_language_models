@@ -1,0 +1,46 @@
+\section{Setup: two moments and one intervention}
+\label{sec:setup}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_schematic.pdf}
+\caption{Schematic (no data). (a) The timing diagnostic compares when the model generalizes best ($\tval$) with when it has memorized the patternless data ($\tmem$). (b) The removal test branches from the saved state at epoch $k$ and drops that data. If memorizing it drives the degradation, the branch degrades less (solid); if not, the two curves stay together (dotted).}
+\label{fig:schematic}
+\end{figure}
+
+\paragraph{Timing.}
+In every run we measure two moments (Figure~\ref{fig:schematic}a).
+$\tval$ is the point of best generalization.
+In pretraining it is the stopping point of the UP$_2$ rule of \citet{prechelt1998early} on the validation loss: validation is checked at the end of each epoch, and $\tval$ is the evaluation with the lowest loss before the loss has risen twice in a row.
+In classification and SFT it is the evaluation with the highest held-out accuracy.
+$\tmem$ is the first evaluation at which more than 50\% of the patternless probes are memorized, that is, reproduced exactly by greedy decoding.
+The diagnostic is $r=\log_{10}(\tmem/\tval)$: $r>0$ means the patternless data is memorized after the optimum, and $r<0$ before it.
+
+\paragraph{Removal.}
+The removal test (Figure~\ref{fig:schematic}b) starts from the full training state saved at epoch $k$ and continues without the patternless data.
+The reference is the run that keeps it, with the same seed.
+In pretraining, the branch sees the same clean data stream as the reference.
+In the CIFAR-10 and SFT branches, each epoch keeps the number of optimizer steps of the reference and is filled with more clean examples, so that the branch differs in data content and not in compute; we control for this choice in \S\ref{sec:sft}.
+The registered statistic is $\log_{10}(G_{\text{removed}}/G_{\text{kept}})$, paired by seed, where the overfitting gap $G$ is the final validation loss minus the minimum validation loss.
+
+\paragraph{Decisions.}
+All interval decisions use the two one-sided tests procedure \citep{schuirmann1987tost,lakens2017equivalence} on the 90\% confidence interval (CI) of the mean, with margin $\varepsilon=\log_{10}1.5\approx0.176$.
+A result is \emph{equivalent} if the CI lies inside $\pm\varepsilon$, \emph{different} if it lies entirely outside, and \emph{inconclusive} otherwise.
+For $r$, equivalence means that the two moments are within a factor of 1.5 of each other; for the removal statistic, it means that removal changes $G$ by less than a factor of 1.5.
+
+\paragraph{Controlled pretraining.}
+We train GPT-NeoX models \citep{black2022gptneox} with 6.0M, 25.2M, 85.1M, 154.3M and 302.3M non-embedding parameters (6M to 300M below), a 4{,}096-token BPE vocabulary and a context of 512 tokens.
+Training uses AdamW \citep{loshchilov2019adamw} without regularization and, after 300 warm-up steps, a \emph{constant} learning rate (LR), so that a decaying schedule does not distort the time axis.
+The clean data are subsets of TinyStories \citep{eldan2023tinystories} of 5M to 80M tokens, plus synthetic biographies of 2{,}000 fictitious people with six attributes each, with eight freshly sampled biographies per person in every epoch \citep{zucchet2025facts}.
+An epoch is one pass over the clean data.
+Noise is added on top as separate documents, as a fraction $\rho$ of all training tokens, repeated $d$ times per epoch.
+There are three noise types: sequences of 32 random tokens, 32-token windows of token-shuffled stories (which keep unigram statistics), and biographies of extra people whose attributes are drawn at random.
+A probe counts as memorized when greedy decoding reproduces its last 16 tokens from the first 16 (or, for noise biographies, the attribute value from the text before it).
+We evaluate every quarter epoch up to epoch 10, then every epoch.
+Confirmatory runs use seeds 2 to 6; seeds 0 and 1 were used only for pilots.
+Appendix~\ref{app:hparams} lists all hyperparameters.
+
+\paragraph{Preregistration.}
+Experiments A (noise fraction), B (removal), C (dose law), D (out-of-sample prediction) and E (positive control) were registered on 23 December 2026, before any confirmatory run; the predictions for D were registered on 25 December 2026, before any D run \todo{anonymized OSF link}.
+The registered tests are A1, B1, C1, D1 and E1, with Holm correction within A1 (3 tests) and B1 (4 tests), plus eight sensitivity analyses (Appendix~\ref{app:sens}).
+Everything else, including all removal tests outside B1, is exploratory and is labeled as such.

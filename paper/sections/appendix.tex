@@ -1,0 +1,292 @@
+\section{Preregistration and deviations}
+\label{app:prereg}
+
+\paragraph{What was registered.}
+The registration \todo{anonymized OSF link} was made on 23 December 2026, with the code at a fixed commit, before any confirmatory run (seeds 2 to 6 of A, B, C and D).
+It fixes the definitions of \S\ref{sec:setup}, the designs of Experiments A to F, the tests A1 (one per noise type, Holm over 3), B1 (one per condition, removal at epoch 4, Holm over 4), C1 (signs of $\alpha$, $\beta$, $\gamma$), D1 (interval decision, plus a secondary factor-of-2 criterion) and E1 (interval decision), the censoring and exclusion rules, and a list of sensitivity analyses.
+A2, A3, A4 and C2 are registered as descriptive, and F (Pythia and real SFT) as exploratory, with no confirmatory test.
+A second registration on 25 December 2026 froze the D predictions (a JSON file with its hash) after all 60 C runs had finished and before any D run started; the D runs were released by the job queue only after it existed.
+The hypotheses came from an earlier exploratory study with 3 seeds, whose numbers we do not use here.
+No pretraining run diverged, so none was excluded.
+
+\subsection{Registered sensitivity analyses}
+\label{app:sens}
+
+The registration lists eight sensitivity analyses: $\tmem$ thresholds of 30\% and 70\%; the per-example median $\tmem$ instead of the threshold; $\tval$ as the global minimum; $\varepsilon\in\{\log_{10}1.25,\log_{10}2\}$; time in optimizer steps instead of epochs; bootstrap CIs; censored times set to the last evaluation ($t=T$); and first hit instead of stable memorization.
+Each one changes one definition and reruns the registered test, where it applies; for example, B1 uses no $\tmem$ and no time, so only the margins and the bootstrap apply to it.
+Where the registration leaves a definition open, we fixed it in the deviations record (Table~\ref{tab:deviations2}, ``Analysis definition'').
+Table~\ref{tab:sens} gives, for each registered test, whether its conclusion changes under any of them.
+
+\paragraph{Robust.}
+A1, B1, the dose effect of A4, the signs of $\alpha$ and $\gamma$ in C1, and the miss of D1 do not change.
+In optimizer steps, A1 moves to $+0.107$ to $+0.158$, because noise makes each epoch longer, but every CI stays inside $\varepsilon$.
+The four primary B1 tests stay \emph{equivalent} even with $\varepsilon=\log_{10}1.25$.
+
+\paragraph{Fragile.}
+The per-cell $r$ of A3 is the most fragile result.
+The per-example median places $\tmem$ much later than the 50\% threshold (for random tokens at $\rho=10\%$ and $d=4$, $r=0.778$ instead of $-0.097$): more than half of the probes are memorized at some evaluation long before they stay memorized.
+At $d=16$ it gives $r$ from $-0.184$ to $+0.561$, depending on the noise type.
+The four A3 cells without a primary verdict (random tokens and shuffled stories at $d=1$, censored in all runs) get one with the 30\% threshold, first hit or $t=T$, always \emph{different} with $r>0$ (0.597 to 0.878).
+The value of $\alpha$ also depends on the definition (0.599 to 1.148 across the sensitivity definitions; 0.378 and 0.634 in the registered per-example Weibull fits with stable and first-hit times), so only its sign is robust.
+The sign of $\beta$ changes, E1 moves between \emph{different} and \emph{inconclusive} but is never \emph{equivalent}, and the factor-of-2 criterion of D1 fails with the per-example median in both conditions and with the 30\% threshold for 150M/20M.
+
+\paragraph{Not reported.}
+The bootstrap CI of A4 was not computed: A4 is descriptive, its CI is already robust by run, and each replicate refits a Cox model on 25{,}000 to 70{,}000 rows.
+The B1 secondary analyses on the minimum perplexity and on the forgetting of probes after removal are not in this draft \todo{report them or state why not}.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength\tabcolsep{4pt}
+\begin{tabular}{@{}lllp{0.40\textwidth}@{}}
+\toprule
+Test & Primary & Changes? & Sensitivity analyses that change it (new conclusion) \\
+\midrule
+A1, 3 noise types & equiv. & no & \\
+A3, 10 cells with a verdict & 8 differ., 2 equiv. & 9 of 10 & per-example median (6 cells), $\varepsilon$ (6), thresholds (3), first hit (2) \\
+A4, HR per $2\times d$, 3 types & $>1$ & no & \\
+A4, HR per $10\times\rho$, 3 types & includes 1 (2), $<1$ (1) & 3 of 3 & time in steps ($<1$; 2 types), first hit ($<1$; 1), $t=T$ (includes 1; 1) \\
+B1, 4 primary tests & equiv. & no & \\
+C1 $\alpha$ and $\gamma$ & $>0$ & no & \\
+C1 $\beta$ & $>0$ & yes & 30\% threshold (includes 0); first hit ($<0$) \\
+D1, 2 conditions & missed & no & \\
+E1, 20\% noise & differ. & yes & per-example median, UP$_2$ on the loss (inconcl.) \\
+E1, 40\% noise & inconcl. & yes & UP$_2$ on the loss (differ.) \\
+E-B, 20\% noise (exploratory) & equiv. & yes & $\varepsilon=\log_{10}1.25$ (differ.) \\
+E-B, 40\% noise (exploratory) & differ. & yes & $\varepsilon=\log_{10}2$ (equiv.) \\
+\bottomrule
+\end{tabular}
+\caption{Does the conclusion of each registered test change under any of the eight registered sensitivity analyses? Only the analyses that apply to a test are run. E-B uses its final measure. For A4 and C1 the conclusion is the side of the 95\% CI relative to 1 or 0; for D1, whether the observed $\dstar$ falls inside the prediction interval.}
+\label{tab:sens}
+\end{table*}
+
+\subsection{Deviations and additions}
+\label{app:deviations}
+
+Tables~\ref{tab:deviations} and~\ref{tab:deviations2} list every change made after the registration, with its date.
+None of them changes a registered test.
+Two need more detail.
+
+\paragraph{E-B primary measure.}
+E-B was first defined with the B1 statistic ($G$) as its primary measure.
+Looking at the finished runs of E (not at any branch), we saw that the validation loss with 20\% noise falls again late in training (a second descent), so $G$ does not reflect the degradation in the middle of training; at that moment one branch had finished, with a large effect under any measure.
+We switched to the mean validation loss from removal to the end.
+With five branches finished, two branches had a higher mean loss without noise because of single-evaluation loss spikes late in training, which also occur in clean runs of E (constant LR, no decay); we then switched to the median, which ignores such spikes, and kept the mean in the report.
+The second switch was made after seeing branch results, so E-B is exploratory.
+With the mean, the epoch-4 effects are $-0.122$ $[-0.244, 0.001]$ at 20\% noise and $-0.291$ $[-0.297, -0.284]$ at 40\% noise; with $G$ they are $-3.345$ $[-5.401, -1.290]$ and $-4.042$ $[-5.854, -2.230]$.
+All point in the same direction as the median.
+
+\paragraph{F-B and FBD.}
+F-B was decided after seeing F and E-B and before any F-B branch.
+It fills each epoch after removal with Known questions, as E-B does with clean images.
+A literature review then pointed out that adding Known examples late in training reduces the damage \citep{dang2026knownpatch}, so we added FBD, which only drops the Unknown questions, before any FBD run.
+The registered note on FBD stated in advance that F-B would be described as ``replacing Unknown with Known'' if FBD recovered much less; it did not (\S\ref{sec:sft}).
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\begin{tabular}{@{}lp{0.15\textwidth}p{0.70\textwidth}@{}}
+\toprule
+Date & Type & Change \\
+\midrule
+24 Dec & Execution & Memory reservation for two LR-pilot tasks of the 85M model raised after out-of-memory failures with three tasks per GPU; rerun from scratch with the same arguments and code. \\
+24 Dec & Registered rule & LR of the real SFT (F): $10^{-5}$, the smallest pilot LR with more than 50\% of the Unknown questions fitted within 50 epochs. \\
+24 Dec & Exploratory addition & Removal test in the positive control (E-B), with removal at epochs 2, 4 and 8 (primary 4) and each epoch filled with clean examples; see above for the change of measure. \\
+24 Dec & Registered rule & LR of C by the pilot rule: 6M $2.8\times10^{-3}$, 25M $1.6\times10^{-3}$, 85M $10^{-3}$, 150M $10^{-3}$, 300M $8\times10^{-4}$. All are the largest LR of the grid, which the registration says to report. \\
+24 Dec & Exploratory addition & Extended LR pilot (PX): 2$\times$ and 4$\times$ the largest grid LR per size, seeds 0 and 1 (20 runs). C keeps the registered LR. \\
+24 Dec & Execution & Memory reservation for the 85M runs of C raised before any of them ran; same arguments and code. \\
+25 Dec & Analysis correction & In F, the pilot run (seed 0) was stored with the grid and entered the 50\% Unknown estimate; the analysis now uses only seeds 2 to 6, as registered. The verdict did not change. \\
+25 Dec & Exploratory addition & CX: five C conditions (25M and 85M with 5M and 20M tokens, 300M with 5M tokens) rerun with the best PX LR. The C fit and D are unchanged. \\
+25 Dec & Exploratory addition & Removal of Unknown questions in real SFT (F-B), $k\in\{1,2,4\}$, primary $k=2$. \\
+25 Dec & Exploratory addition & Web-text replication (W) of A1, A2, A3 and B1 with FineWeb-Edu, same setup and analyses (35 runs). \\
+25 Dec & Exploratory addition & Second model family in SFT (F2): SmolLM2-1.7B, LR from a pilot with the rule of F, grid of F and F-B at $k=2$. \\
+25 Dec & Exploratory addition & Instruction-tuned model in SFT (FI): Qwen2.5-0.5B-Instruct with the ``Q:/A:'' prompt and no chat template; grid of F and F-B at $k=2$ for 50\% and 75\% Unknown. \\
+25 Dec & Exploratory addition & Larger model in SFT (FL): Qwen2.5-3B with 0\%, 50\% and 75\% Unknown, seeds 2 to 4 (fewer seeds and fractions because of cost), and F-B at $k=2$. \\
+25 Dec & Exploratory addition & Second QA dataset (FQ): PopQA with subject-level splits (20\% test, 15\% dev); questions without an answer, duplicate (subject, relation) rows, identical questions for homonymous subjects and relations with fewer than 400 questions removed; an answer counts if it matches any alias; SFT size set before preparing the data to the largest multiple of 100 up to 2{,}000. \\
+25 Dec & Exploratory addition & FBD control: F-B without filling, so each epoch passes once over the Known set (50\% and 75\% Unknown, $k=2$). \\
+25 Dec & LR decision & FI and FL run with the LR of F, without a pilot; the rule of F is checked on their 50\% runs, with a rerun at $3\times10^{-5}$ if it fails. \\
+25 Dec & Exploratory addition & Pythia 2.8B and 6.9B (FP) with the procedure of F. \\
+25 Dec & Post hoc analysis & Knowledge measure for B1 (cloze accuracy on held-out templates of known people), added after 11 of 45 F-B branches showed a recovery that the B1 statistic did not track. \\
+\bottomrule
+\end{tabular}
+\caption{Changes after the registration of 23 December 2026, in order, each recorded with its date (24 and 25 December; Table~\ref{tab:deviations2} continues). The analysis correction, the post hoc analysis and the second change of the E-B measure (see text) were made after seeing results they affect; the other changes were made before.}
+\label{tab:deviations}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\begin{tabular}{@{}lp{0.15\textwidth}p{0.70\textwidth}@{}}
+\toprule
+Date & Type & Change \\
+\midrule
+26 Dec & Data correction & Pythia 2.8B: for 17 of 24 checkpoints, the downloaded weights were those of the final model (identical LFS hashes on the Hub; see Appendix~\ref{app:hparams}); steps 26{,}000 and 61{,}000 have no weights of their own and are replaced by 25{,}000 and 60{,}000. The download now selects weights by LFS hash, and the 17 checkpoints were recomputed; the earlier 2.8B estimate is invalid and is not used. The other sizes are not affected. \\
+26 Dec & LR decision & F2: the pilot rule chose $10^{-5}$; memory reservation lowered so that two runs fit per GPU. \\
+26 Dec & LR decision & FI and FL: the rule of F holds on their 50\% runs (5 of 5 and 3 of 3), so they stay at $10^{-5}$. \\
+26 Dec & Analysis definition & Per-example median $\tmem$: the first evaluation at which more than half of the probes are memorized for good (correct at every later evaluation); censored if not reached. Used in A3, C1, D1 and E1 (in E, the probes are the mislabeled examples). \\
+26 Dec & Analysis definition & First hit: in per-example times (Cox model of A4, per-example Weibull fit of C), each probe's time is its first correct evaluation; for the $\tmem$ of a level, the median of first hits. \\
+26 Dec & Analysis definition & $\tval$ as global minimum in E, whose primary already uses the global maximum of validation accuracy: the global minimum of the validation loss, next to UP$_2$ on the loss (the registered E sensitivity). \\
+26 Dec & Analysis definition & Bootstrap CIs (percentile): runs or seed pairs for means (10{,}000 replicates); runs within each cell for A1, refitting the mixed model (1{,}000); runs within each condition for C1, refitting the law (500). Not applicable to D1; not computed for A4. \\
+26 Dec & Analysis definition & Censored with $t=T$: a missing $\tval$ or $\tmem$ is set to the last evaluation; in the AFT and Cox models, the censored row becomes an event at $T$. \\
+26 Dec & Analysis definition & Time in steps: each time is the optimizer step of the same evaluation; in E every epoch has 352 steps, so $r$ does not change. \\
+26 Dec & Analysis definition & D1 under each sensitivity: the prediction is recomputed on C with the same definition (500 replicates) and compared with the observed $\dstar$ under that definition; the frozen prediction applies only to the primary analysis. \\
+26 Dec & Exploratory addition & B-X: removal at epoch 4 with the 85M model (LR $10^{-3}$, random tokens, $\rho\in\{1\%,10\%\}$, $d\in\{1,16\}$) and with the 25M model and shuffled-story or biography noise ($\rho=10\%$, $d\in\{1,16\}$), seeds 2 to 6, same measure and margin as B1. Decided after seeing B1, to address scale. \\
+\bottomrule
+\end{tabular}
+\caption{Changes after the registration (continued from Table~\ref{tab:deviations}): 26 December 2026. The data correction was made after seeing the results it affects; B-X was decided after seeing B1. The analysis definitions fix how each registered sensitivity analysis is computed where the registration leaves it open.}
+\label{tab:deviations2}
+\end{table*}
+
+\section{Hyperparameters}
+\label{app:hparams}
+
+\begin{table}[h]
+\centering
+\footnotesize
+\setlength\tabcolsep{3pt}
+\begin{tabular}{@{}lrrrrrl@{}}
+\toprule
+Size & Params & Layers & $d_{\text{model}}$ & Heads & MLP & LR grid \\
+\midrule
+6M & 6.0M & 6 & 288 & 6 & 1152 & 0.7, 1.4, 2.8 \\
+25M & 25.2M & 8 & 512 & 8 & 2048 & 0.4, 0.8, 1.6 \\
+85M & 85.1M & 12 & 768 & 12 & 3072 & 0.25, 0.5, 1.0 \\
+150M & 154.3M & 16 & 896 & 14 & 3584 & 0.25, 0.5, 1.0 \\
+300M & 302.3M & 24 & 1024 & 16 & 4096 & 0.2, 0.4, 0.8 \\
+\bottomrule
+\end{tabular}
+\caption{Controlled models (GPT-NeoX, non-embedding parameters). LR grid of the registered pilot in units of $10^{-3}$; the rule chose the last value for every size. Rotary embeddings on 25\% of head dimensions, GELU, sequential residual, untied embeddings.}
+\label{tab:sizes}
+\end{table}
+
+\paragraph{Controlled pretraining.}
+AdamW with $\beta=(0.9, 0.95)$, gradient clipping at 1, bf16, no weight decay or dropout, 300 linear warm-up steps and then a constant LR, batches of $128\times512$ tokens.
+A and B: 25M model, 5M tokens of TinyStories, LR $8\times10^{-4}$, 60 epochs.
+C and D: LR per size from the registered pilot rule (the largest LR whose mean minimum perplexity over seeds 0 and 1 is within 2\% of the best; Table~\ref{tab:sizes}), 30 epochs, random-token noise at $\rho=1\%$ with dose levels 1, 2, 4 and 16 in the same run and the same number of unique documents per level.
+Noise sets are nested across values of $\rho$.
+Each run has 1{,}000 probes per level (500 people for biographies) and 1{,}000 never-trained ``ghost'' documents of the same distribution.
+TinyStories is deduplicated and split by story; the tokenizer is a 4{,}096-token BPE trained on 20M tokens.
+
+\paragraph{Real SFT.}
+Full fine-tuning with AdamW, constant LR $10^{-5}$ without warm-up, batch 32, 50 epochs, bf16 autocast with fp32 weights, gradient clipping at 1, loss on answer tokens only, prompt ``Q: \{question\}\textbackslash nA:''.
+SliCK categories use 10 fixed sets of 4 same-relation exemplars and 16 samples at temperature 0.5 with top-40 when the greedy answer is never correct.
+EM is computed after SQuAD-style normalization.
+Evaluation every quarter epoch up to epoch 5, then every epoch.
+The SFT set is stratified by relation and nested across fractions of Unknown.
+
+\paragraph{Positive control.}
+CIFAR-10 ResNet-18 ($3\times3$ stem, no max-pooling), SGD with momentum 0.9, constant LR 0.01 after a short linear warm-up, weight decay $5\times10^{-4}$, batch 128, no data augmentation, 100 epochs.
+5{,}000 training images (500 per class) are held out as a clean validation set; the official test set is used for test accuracy.
+Exactly the given share of the remaining 45{,}000 images receives a wrong label drawn uniformly, with the same noisy set for every seed.
+
+\paragraph{Pythia.}
+24 log-spaced checkpoints from step 128 to step 143{,}000, fp32; case-cohort sample with inverse-probability weights; interval-censored log-normal model with sandwich standard errors.
+A note for other users of Pythia: on the Hugging Face Hub, 17 of these 24 checkpoint branches of pythia-2.8b (steps 128 to 21{,}000, 26{,}000 and 61{,}000) contain the final model's weights in \texttt{pytorch\_model.bin} and \texttt{model.safetensors}, with the same LFS hash as the final checkpoint.
+For steps 128 to 21{,}000 the correct weights are in the sharded safetensors files of the same branch; steps 26{,}000 and 61{,}000 have no weights of their own, so we used steps 25{,}000 and 60{,}000.
+We select weight files by LFS hash and reject copies of the final model; the checkpoints we used for the other sizes are not affected.
+
+\section{Compute}
+\label{app:compute}
+
+All runs used NVIDIA H100 GPUs on a shared cluster, at most 4 at a time; small models shared a GPU with up to two other runs.
+From the first task (pilots included) to the end of C took about 45 hours of wall-clock time on 4 GPUs.
+Typical run times were 15 to 45 minutes for an A run, 26 to 32 minutes for a B branch, 46 to 449 minutes for a C run of the 300M model (depending on data size), about 10 minutes for a CIFAR-10 branch, about 8 minutes for a Qwen2.5-0.5B SFT run, and 26 to 148 minutes per Pythia size up to 1.4B.
+\todo{Total GPU-hours for all experiments, including F2, FL and FP.}
+
+\section{Additional results}
+\label{app:extra}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_tval.pdf}
+\caption{Experiment A: change in $\log_{10}\tval$ relative to the clean run with the same seed, by noise type, fraction $\rho$ and dose $d$ (mean $\pm$ standard error over 5 seeds). Gray band: $\pm\varepsilon$. The registered test (A1) is a mixed-model slope over all doses (Table~\ref{tab:registered}).}
+\label{fig:tval}
+\end{figure*}
+
+\begin{table}[h]
+\centering
+\footnotesize
+\setlength\tabcolsep{3pt}
+\begin{tabular}{@{}llrlr@{}}
+\toprule
+$\rho$, $d$ & $k$ & B1 & 90\% CI & $\Delta\log_{10}\tval$ \\
+\midrule
+1\%, 1 & 2 & $-0.006$ & $[-0.011, -0.001]$ & $-0.007$ \\
+ & 4 & $-0.009$ & $[-0.021, 0.003]$ & $-0.007$ \\
+ & 8 & $-0.006$ & $[-0.012, -0.001]$ & $-0.007$ \\
+1\%, 16 & 2 & $0.001$ & $[-0.002, 0.004]$ & $-0.031$ \\
+ & 4 & $-0.001$ & $[-0.009, 0.008]$ & $-0.028$ \\
+ & 8 & $-0.000$ & $[-0.006, 0.006]$ & $-0.021$ \\
+10\%, 1 & 2 & $-0.028$ & $[-0.031, -0.025]$ & $-0.010$ \\
+ & 4 & $-0.027$ & $[-0.032, -0.022]$ & $-0.010$ \\
+ & 8 & $-0.023$ & $[-0.024, -0.021]$ & $-0.007$ \\
+10\%, 16 & 2 & $-0.010$ & $[-0.013, -0.008]$ & $-0.010$ \\
+ & 4 & $-0.011$ & $[-0.014, -0.009]$ & $-0.012$ \\
+ & 8 & $-0.009$ & $[-0.013, -0.005]$ & $-0.007$ \\
+\bottomrule
+\end{tabular}
+\caption{All 12 B1 tests (random tokens, 25M model, TinyStories). $k$: removal epoch (4 is primary). B1: $\log_{10}(G_{\text{removed}}/G_{\text{kept}})$; all are \emph{equivalent}. Last column: paired change in $\log_{10}\tval$.}
+\label{tab:b1full}
+\end{table}
+
+\begin{table}[h]
+\centering
+\footnotesize
+\setlength\tabcolsep{3pt}
+\begin{tabular}{@{}llrll@{}}
+\toprule
+Noise & $k$ & Median loss & 90\% CI & $\Delta$ test acc. \\
+\midrule
+20\% & 2 & $-0.190$ & $[-0.201, -0.179]$ & $+19.2$ \\
+ & 4 & $-0.162$ & $[-0.174, -0.151]$ & $+18.9$ \\
+ & 8 & $-0.099$ & $[-0.110, -0.089]$ & $+18.5$ \\
+40\% & 2 & $-0.282$ & $[-0.300, -0.265]$ & $+32.6$ \\
+ & 4 & $-0.251$ & $[-0.261, -0.241]$ & $+32.1$ \\
+ & 8 & $-0.174$ & $[-0.190, -0.159]$ & $+32.1$ \\
+\bottomrule
+\end{tabular}
+\caption{E-B (exploratory): $\log_{10}$ ratio of the median validation loss after removal, and change in final test accuracy (points), by removal epoch $k$. Decisions: different at $k=2$ (both levels) and at $k=4$ with 40\% noise; inconclusive at $k=8$ with 40\%; equivalent otherwise.}
+\label{tab:eb}
+\end{table}
+
+\begin{table}[h]
+\centering
+\footnotesize
+\setlength\tabcolsep{3pt}
+\begin{tabular}{@{}llrlrr@{}}
+\toprule
+U & $k$ & $\Delta$EM & 90\% CI & Rec. & B1 stat. \\
+\midrule
+25\% & 1 & 4.5 & $[1.8, 7.1]$ & 89\% & $+0.092$ \\
+ & 2 & 5.1 & $[3.0, 7.2]$ & 102\% & $+0.058$ \\
+ & 4 & 4.3 & $[2.4, 6.1]$ & 85\% & $+0.049$ \\
+50\% & 1 & 11.3 & $[10.0, 12.5]$ & 100\% & $+0.095$ \\
+ & 2 & 10.5 & $[9.7, 11.3]$ & 94\% & $+0.094$ \\
+ & 4 & 9.5 & $[7.9, 11.0]$ & 84\% & $+0.057$ \\
+75\% & 1 & 20.0 & $[18.7, 21.3]$ & 95\% & $+0.106$ \\
+ & 2 & 19.5 & $[18.3, 20.7]$ & 92\% & $+0.084$ \\
+ & 4 & 17.4 & $[16.3, 18.5]$ & 82\% & $+0.033$ \\
+\bottomrule
+\end{tabular}
+\caption{F-B (exploratory), Qwen2.5-0.5B on EntityQuestions: change in Known test EM at the end (points), share of the damage recovered, and the B1 statistic on the test loss (all \emph{equivalent}).}
+\label{tab:fb}
+\end{table}
+
+\begin{table}[h]
+\centering
+\footnotesize
+\setlength\tabcolsep{3pt}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Condition & LR (C) & $\dstar$ (C) & LR (CX) & $\dstar$ (CX) \\
+\midrule
+25M, 5M tok. & 1.6 & 4.83 & 6.4 & 5.04 \\
+25M, 20M tok. & 1.6 & 4.95 & 6.4 & 6.30 \\
+85M, 5M tok. & 1.0 & 4.77 & 4.0 & 2.84 \\
+85M, 20M tok. & 1.0 & 4.16 & 4.0 & 4.34 \\
+300M, 5M tok. & 0.8 & 1.83 & 1.6 & 1.57 \\
+\bottomrule
+\end{tabular}
+\caption{CX (exploratory): observed $\dstar$ with the registered LR (C) and with the best LR of the extended pilot (CX); LR in units of $10^{-3}$. In the extended pilot, the best LR lowered the minimum perplexity by 1.2\% (6M), 2.1\% (25M), 3.0\% (85M), 1.6\% (150M) and 2.1\% (300M) relative to the best grid LR.}
+\label{tab:cx}
+\end{table}

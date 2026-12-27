@@ -1,0 +1,389 @@
+\begin{thebibliography}{47}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[{Allen-Zhu and Li(2025)}]{allenzhu2025capacity}
+Zeyuan Allen-Zhu and Yuanzhi Li. 2025.
+\newblock \href {https://arxiv.org/abs/2404.05405} {Physics of language models:
+  Part 3.3, knowledge capacity scaling laws}.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}.
+
+\bibitem[{Arpit et~al.(2017)Arpit, Jastrz{\k{e}}bski, Ballas, Krueger, Bengio,
+  Kanwal, Maharaj, Fischer, Courville, Bengio, and
+  Lacoste-Julien}]{arpit2017closer}
+Devansh Arpit, Stanis{\l}aw Jastrz{\k{e}}bski, Nicolas Ballas, David Krueger,
+  Emmanuel Bengio, Maxinder~S. Kanwal, Tegan Maharaj, Asja Fischer, Aaron
+  Courville, Yoshua Bengio, and Simon Lacoste-Julien. 2017.
+\newblock \href {https://arxiv.org/abs/1706.05394} {A closer look at
+  memorization in deep networks}.
+\newblock In \emph{International Conference on Machine Learning (ICML)}.
+
+\bibitem[{Ben~Allal et~al.(2025)Ben~Allal, Lozhkov, Bakouch
+  et~al.}]{allal2025smollm2}
+Loubna Ben~Allal, Anton Lozhkov, Elie Bakouch, et~al. 2025.
+\newblock \href {https://arxiv.org/abs/2502.02737} {{SmolLM2}: When smol goes
+  big, data-centric training of a small language model}.
+\newblock \emph{arXiv preprint arXiv:2502.02737}.
+
+\bibitem[{Biderman et~al.(2023{\natexlab{a}})Biderman, Prashanth, Sutawika,
+  Schoelkopf, Anthony, Purohit, and Raff}]{biderman2023emergent}
+Stella Biderman, USVSN~Sai Prashanth, Lintang Sutawika, Hailey Schoelkopf,
+  Quentin Anthony, Shivanshu Purohit, and Edward Raff. 2023{\natexlab{a}}.
+\newblock \href {https://arxiv.org/abs/2304.11158} {Emergent and predictable
+  memorization in large language models}.
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}.
+
+\bibitem[{Biderman et~al.(2023{\natexlab{b}})Biderman, Schoelkopf, Anthony,
+  Bradley, O'Brien, Hallahan, Khan, Purohit, Prashanth, Raff, Skowron,
+  Sutawika, and van~der Wal}]{biderman2023pythia}
+Stella Biderman, Hailey Schoelkopf, Quentin Anthony, Herbie Bradley, Kyle
+  O'Brien, Eric Hallahan, Mohammad~Aflah Khan, Shivanshu Purohit, USVSN~Sai
+  Prashanth, Edward Raff, Aviya Skowron, Lintang Sutawika, and Oskar van~der
+  Wal. 2023{\natexlab{b}}.
+\newblock \href {https://arxiv.org/abs/2304.01373} {Pythia: A suite for
+  analyzing large language models across training and scaling}.
+\newblock In \emph{International Conference on Machine Learning (ICML)}.
+
+\bibitem[{Black et~al.(2022)Black, Biderman, Hallahan
+  et~al.}]{black2022gptneox}
+Sid Black, Stella Biderman, Eric Hallahan, et~al. 2022.
+\newblock \href {https://arxiv.org/abs/2204.06745} {{GPT-NeoX-20B}: An
+  open-source autoregressive language model}.
+\newblock In \emph{Proceedings of BigScience Episode \#5, Workshop on
+  Challenges \& Perspectives in Creating Large Language Models}.
+
+\bibitem[{Carlini et~al.(2023)Carlini, Ippolito, Jagielski, Lee, Tram{\`e}r,
+  and Zhang}]{carlini2023quantifying}
+Nicholas Carlini, Daphne Ippolito, Matthew Jagielski, Katherine Lee, Florian
+  Tram{\`e}r, and Chiyuan Zhang. 2023.
+\newblock \href {https://arxiv.org/abs/2202.07646} {Quantifying memorization
+  across neural language models}.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}.
+
+\bibitem[{Carlini et~al.(2019)Carlini, Liu, Erlingsson, Kos, and
+  Song}]{carlini2019secret}
+Nicholas Carlini, Chang Liu, {\'U}lfar Erlingsson, Jernej Kos, and Dawn Song.
+  2019.
+\newblock \href {https://arxiv.org/abs/1802.08232} {The secret sharer:
+  Evaluating and testing unintended memorization in neural networks}.
+\newblock In \emph{28th USENIX Security Symposium}, pages 267--284.
+
+\bibitem[{Chang et~al.(2024)Chang, Park, Ye, Yang, Seo, Chang, and
+  Seo}]{chang2024acquire}
+Hoyeon Chang, Jinho Park, Seonghyeon Ye, Sohee Yang, Youngkyung Seo, Du-Seong
+  Chang, and Minjoon Seo. 2024.
+\newblock \href {https://arxiv.org/abs/2406.11813} {How do large language
+  models acquire factual knowledge during pretraining?}
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}.
+
+\bibitem[{Chen et~al.(2026)Chen, Zhang, Bai, Hu, and
+  Wang}]{chen2026augmentation}
+M.~K. Chen, X.~Zhang, F.~Bai, Z.~Hu, and Z.~Wang. 2026.
+\newblock \href {https://arxiv.org/abs/2606.16246} {Demystifying training-time
+  augmentation for data-constrained language model pretraining}.
+\newblock \emph{arXiv preprint arXiv:2606.16246}.
+
+\bibitem[{Dang et~al.(2026)Dang, Hu, Lai, Gao, Zhang, and
+  Huang}]{dang2026knownpatch}
+R.~Dang, P.~Hu, Z.~Lai, C.~Gao, M.~Zhang, and S.~Huang. 2026.
+\newblock \href {https://aclanthology.org/2026.findings-acl.358/}
+  {Understanding new-knowledge-induced factual hallucinations in {LLMs}:
+  Analysis and interpretation}.
+\newblock In \emph{Findings of the Association for Computational Linguistics:
+  ACL 2026}, pages 7219--7246.
+
+\bibitem[{Eldan and Li(2023)}]{eldan2023tinystories}
+Ronen Eldan and Yuanzhi Li. 2023.
+\newblock \href {https://arxiv.org/abs/2305.07759} {{TinyStories}: How small
+  can language models be and still speak coherent {English}?}
+\newblock \emph{arXiv preprint arXiv:2305.07759}.
+
+\bibitem[{Gekhman et~al.(2024)Gekhman, Yona, Aharoni, Eyal, Feder, Reichart,
+  and Herzig}]{gekhman2024finetuning}
+Zorik Gekhman, Gal Yona, Roee Aharoni, Matan Eyal, Amir Feder, Roi Reichart,
+  and Jonathan Herzig. 2024.
+\newblock \href {https://aclanthology.org/2024.emnlp-main.444/} {Does
+  fine-tuning {LLMs} on new knowledge encourage hallucinations?}
+\newblock In \emph{Proceedings of the 2024 Conference on Empirical Methods in
+  Natural Language Processing (EMNLP)}, pages 7765--7784.
+
+\bibitem[{He et~al.(2016)He, Zhang, Ren, and Sun}]{he2016resnet}
+Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun. 2016.
+\newblock Deep residual learning for image recognition.
+\newblock In \emph{Proceedings of the IEEE Conference on Computer Vision and
+  Pattern Recognition (CVPR)}.
+
+\bibitem[{Hernandez et~al.(2022)Hernandez, Brown, Conerly, DasSarma, Drain,
+  El-Showk, Elhage, Hatfield-Dodds, Henighan, Hume, Johnston, Mann, Olah,
+  Olsson, Amodei, Joseph, Kaplan, and McCandlish}]{hernandez2022repeated}
+Danny Hernandez, Tom Brown, Tom Conerly, Nova DasSarma, Dawn Drain, Sheer
+  El-Showk, Nelson Elhage, Zac Hatfield-Dodds, Tom Henighan, Tristan Hume,
+  Scott Johnston, Ben Mann, Chris Olah, Catherine Olsson, Dario Amodei,
+  Nicholas Joseph, Jared Kaplan, and Sam McCandlish. 2022.
+\newblock \href {https://arxiv.org/abs/2205.10487} {Scaling laws and
+  interpretability of learning from repeated data}.
+\newblock \emph{arXiv preprint arXiv:2205.10487}.
+
+\bibitem[{Huang et~al.(2024)Huang, Yang, and Potts}]{huang2024verbatim}
+Jing Huang, Diyi Yang, and Christopher Potts. 2024.
+\newblock \href {https://aclanthology.org/2024.emnlp-main.598/} {Demystifying
+  verbatim memorization in large language models}.
+\newblock In \emph{Proceedings of the 2024 Conference on Empirical Methods in
+  Natural Language Processing (EMNLP)}, pages 10711--10732.
+
+\bibitem[{Jagielski et~al.(2023)Jagielski, Thakkar, Tram{\`e}r, Ippolito, Lee,
+  Carlini, Wallace, Song, Thakurta, Papernot, and
+  Zhang}]{jagielski2023forgetting}
+Matthew Jagielski, Om~Thakkar, Florian Tram{\`e}r, Daphne Ippolito, Katherine
+  Lee, Nicholas Carlini, Eric Wallace, Shuang Song, Abhradeep Thakurta, Nicolas
+  Papernot, and Chiyuan Zhang. 2023.
+\newblock \href {https://arxiv.org/abs/2207.00099} {Measuring forgetting of
+  memorized training examples}.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}.
+
+\bibitem[{Kandpal et~al.(2022)Kandpal, Wallace, and Raffel}]{kandpal2022dedup}
+Nikhil Kandpal, Eric Wallace, and Colin Raffel. 2022.
+\newblock \href {https://arxiv.org/abs/2202.06539} {Deduplicating training data
+  mitigates privacy risks in language models}.
+\newblock In \emph{International Conference on Machine Learning (ICML)}.
+
+\bibitem[{Kang et~al.(2025)Kang, Wallace, Tomlin, Kumar, and
+  Levine}]{kang2025unfamiliar}
+Katie Kang, Eric Wallace, Claire Tomlin, Aviral Kumar, and Sergey Levine. 2025.
+\newblock \href {https://doi.org/10.18653/v1/2025.naacl-long.183} {Unfamiliar
+  finetuning examples control how language models hallucinate}.
+\newblock In \emph{Proceedings of the 2025 Conference of the North American
+  Chapter of the Association for Computational Linguistics (NAACL)}, pages
+  3600--3612.
+
+\bibitem[{Kaplan et~al.(2026)Kaplan, Gekhman, Zhu, Rozner, Reif, Swayamdipta,
+  Hoiem, and Schwartz}]{kaplan2026finetuning}
+G.~Kaplan, Zorik Gekhman, Z.~Zhu, L.~Rozner, Y.~Reif, Swabha Swayamdipta, Derek
+  Hoiem, and Roy Schwartz. 2026.
+\newblock \href {https://arxiv.org/abs/2604.15574} {Why fine-tuning encourages
+  hallucinations and how to fix it}.
+\newblock In \emph{Conference on Language Modeling (COLM)}.
+
+\bibitem[{Krizhevsky(2009)}]{krizhevsky2009cifar}
+Alex Krizhevsky. 2009.
+\newblock Learning multiple layers of features from tiny images.
+\newblock Technical report, University of Toronto.
+
+\bibitem[{Lakens(2017)}]{lakens2017equivalence}
+Dani{\"e}l Lakens. 2017.
+\newblock \href {https://doi.org/10.1177/1948550617697177} {Equivalence tests:
+  A practical primer for t tests, correlations, and meta-analyses}.
+\newblock \emph{Social Psychological and Personality Science}, 8(4):355--362.
+
+\bibitem[{Lee et~al.(2022)Lee, Ippolito, Nystrom, Zhang, Eck, Callison-Burch,
+  and Carlini}]{lee2022dedup}
+Katherine Lee, Daphne Ippolito, Andrew Nystrom, Chiyuan Zhang, Douglas Eck,
+  Chris Callison-Burch, and Nicholas Carlini. 2022.
+\newblock \href {https://aclanthology.org/2022.acl-long.577/} {Deduplicating
+  training data makes language models better}.
+\newblock In \emph{Proceedings of the 60th Annual Meeting of the Association
+  for Computational Linguistics (ACL)}, pages 8424--8445.
+
+\bibitem[{Lesci et~al.(2024)Lesci, Meister, Hofmann, Vlachos, and
+  Pimentel}]{lesci2024causal}
+Pietro Lesci, Clara Meister, Thomas Hofmann, Andreas Vlachos, and Tiago
+  Pimentel. 2024.
+\newblock \href {https://aclanthology.org/2024.acl-long.834/} {Causal
+  estimation of memorisation profiles}.
+\newblock In \emph{Proceedings of the 62nd Annual Meeting of the Association
+  for Computational Linguistics (ACL)}, pages 15616--15635.
+
+\bibitem[{Liao et~al.(2025)Liao, Xie, Sun, Sun, and Kang}]{liao2025forgetting}
+C.~Liao, R.~Xie, X.~Sun, H.~Sun, and Z.~Kang. 2025.
+\newblock \href {https://aclanthology.org/2025.acl-long.105/} {Exploring
+  forgetting in large language model pre-training}.
+\newblock In \emph{Proceedings of the 63rd Annual Meeting of the Association
+  for Computational Linguistics (ACL)}, pages 2112--2127.
+
+\bibitem[{Liu et~al.(2020)Liu, Niles-Weed, Razavian, and
+  Fernandez-Granda}]{liu2020early}
+Sheng Liu, Jonathan Niles-Weed, Narges Razavian, and Carlos Fernandez-Granda.
+  2020.
+\newblock \href {https://arxiv.org/abs/2007.00151} {Early-learning
+  regularization prevents memorization of noisy labels}.
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}.
+
+\bibitem[{Loshchilov and Hutter(2019)}]{loshchilov2019adamw}
+Ilya Loshchilov and Frank Hutter. 2019.
+\newblock \href {https://arxiv.org/abs/1711.05101} {Decoupled weight decay
+  regularization}.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}.
+
+\bibitem[{Mallen et~al.(2023)Mallen, Asai, Zhong, Das, Khashabi, and
+  Hajishirzi}]{mallen2023popqa}
+Alex Mallen, Akari Asai, Victor Zhong, Rajarshi Das, Daniel Khashabi, and
+  Hannaneh Hajishirzi. 2023.
+\newblock \href {https://arxiv.org/abs/2212.10511} {When not to trust language
+  models: Investigating effectiveness of parametric and non-parametric
+  memories}.
+\newblock In \emph{Proceedings of the 61st Annual Meeting of the Association
+  for Computational Linguistics (ACL)}.
+
+\bibitem[{Mousavi et~al.(2026)Mousavi, Alghisi, and Riccardi}]{mousavi2026loss}
+S.~M. Mousavi, S.~Alghisi, and G.~Riccardi. 2026.
+\newblock \href {https://arxiv.org/abs/2601.03858} {What does loss optimization
+  actually teach, if anything? knowledge dynamics in continual pre-training of
+  {LLMs}}.
+\newblock \emph{arXiv preprint arXiv:2601.03858}.
+
+\bibitem[{Nguyen et~al.(2026)Nguyen, Norman, and
+  Reddy}]{nguyen2026metamemorization}
+A.~Nguyen, K.~A. Norman, and G.~Reddy. 2026.
+\newblock \href {https://arxiv.org/abs/2611.01564} {Meta-memorization and
+  memorization scaling laws in transformers}.
+\newblock \emph{arXiv preprint arXiv:2611.01564}.
+
+\bibitem[{Penedo et~al.(2024)Penedo, Kydl{\'\i}{\v{c}}ek, Ben~Allal, Lozhkov,
+  Mitchell, Raffel, Von~Werra, and Wolf}]{penedo2024fineweb}
+Guilherme Penedo, Hynek Kydl{\'\i}{\v{c}}ek, Loubna Ben~Allal, Anton Lozhkov,
+  Margaret Mitchell, Colin Raffel, Leandro Von~Werra, and Thomas Wolf. 2024.
+\newblock \href {https://arxiv.org/abs/2406.17557} {The {FineWeb} datasets:
+  Decanting the web for the finest text data at scale}.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS),
+  Datasets and Benchmarks Track}.
+
+\bibitem[{Prashanth et~al.(2025)Prashanth, Deng, O'Brien, S~V, Khan, Borkar,
+  Choquette-Choo, Fuehne, Biderman, Ke, Lee, and Saphra}]{prashanth2025recite}
+USVSN~Sai Prashanth, Alvin Deng, Kyle O'Brien, Jyothir S~V, Mohammad~Aflah
+  Khan, Jaydeep Borkar, Christopher~A. Choquette-Choo, Jacob~Ray Fuehne, Stella
+  Biderman, Tracy Ke, Katherine Lee, and Naomi Saphra. 2025.
+\newblock \href {https://arxiv.org/abs/2406.17746} {Recite, reconstruct,
+  recollect: Memorization in {LMs} as a multifaceted phenomenon}.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}.
+
+\bibitem[{Prechelt(1998)}]{prechelt1998early}
+Lutz Prechelt. 1998.
+\newblock \href {https://doi.org/10.1007/3-540-49430-8_3} {Early stopping, but
+  when?}
+\newblock In \emph{Neural Networks: Tricks of the Trade}, volume 1524 of
+  \emph{Lecture Notes in Computer Science}, pages 55--69. Springer.
+
+\bibitem[{{Qwen Team}(2024)}]{qwen2025qwen25}
+{Qwen Team}. 2024.
+\newblock \href {https://arxiv.org/abs/2412.15115} {{Qwen2.5} technical
+  report}.
+\newblock \emph{arXiv preprint arXiv:2412.15115}.
+
+\bibitem[{Reuver et~al.(2024)Reuver, Verberne, and
+  Fokkens}]{reuver2024preregistered}
+Myrthe Reuver, Suzan Verberne, and Antske Fokkens. 2024.
+\newblock \href {https://arxiv.org/abs/2404.03987} {Investigating the
+  robustness of modelling decisions for few-shot cross-topic stance detection:
+  A preregistered study}.
+\newblock In \emph{Proceedings of the 2024 Joint International Conference on
+  Computational Linguistics, Language Resources and Evaluation (LREC-COLING)},
+  pages 9245--9260.
+
+\bibitem[{Schuirmann(1987)}]{schuirmann1987tost}
+Donald~J. Schuirmann. 1987.
+\newblock \href {https://doi.org/10.1007/BF01068419} {A comparison of the two
+  one-sided tests procedure and the power approach for assessing the
+  equivalence of average bioavailability}.
+\newblock \emph{Journal of Pharmacokinetics and Biopharmaceutics},
+  15(6):657--680.
+
+\bibitem[{Sciavolino et~al.(2021)Sciavolino, Zhong, Lee, and
+  Chen}]{sciavolino2021entityquestions}
+Christopher Sciavolino, Zexuan Zhong, Jinhyuk Lee, and Danqi Chen. 2021.
+\newblock \href {https://arxiv.org/abs/2109.08535} {Simple entity-centric
+  questions challenge dense retrievers}.
+\newblock In \emph{Proceedings of the 2021 Conference on Empirical Methods in
+  Natural Language Processing (EMNLP)}.
+
+\bibitem[{Shin and Kim(2026)}]{shin2026randomtoken}
+W.~Shin and J.~Kim. 2026.
+\newblock \href {https://arxiv.org/abs/2610.27590} {Benefit and cost of
+  random-token replacement under repeated data: A known-entropy decomposition
+  and evidence from ten real corpora}.
+\newblock \emph{arXiv preprint arXiv:2610.27590}.
+
+\bibitem[{Slack and Al~Moubayed(2025)}]{slack2025early}
+Dean~L. Slack and Noura Al~Moubayed. 2025.
+\newblock \href {https://aclanthology.org/2025.tacl-1.66/} {Early detection and
+  reduction of memorization for domain adaptation and instruction tuning}.
+\newblock \emph{Transactions of the Association for Computational Linguistics},
+  13:1459--1473.
+
+\bibitem[{S{\o}gaard et~al.(2023)S{\o}gaard, Hershcovich, and
+  de~Lhoneux}]{sogaard2023preregistration}
+Anders S{\o}gaard, Daniel Hershcovich, and Miryam de~Lhoneux. 2023.
+\newblock \href {https://doi.org/10.18653/v1/2023.eacl-main.6} {A two-sided
+  discussion of preregistration of {NLP} research}.
+\newblock In \emph{Proceedings of the 17th Conference of the European Chapter
+  of the Association for Computational Linguistics (EACL)}, pages 83--93.
+
+\bibitem[{T{\"a}nzer et~al.(2022)T{\"a}nzer, Ruder, and
+  Rei}]{tanzer2022memorisation}
+Michael T{\"a}nzer, Sebastian Ruder, and Marek Rei. 2022.
+\newblock \href {https://aclanthology.org/2022.acl-long.521/} {Memorisation
+  versus generalisation in pre-trained language models}.
+\newblock In \emph{Proceedings of the 60th Annual Meeting of the Association
+  for Computational Linguistics (ACL)}, pages 7564--7578.
+
+\bibitem[{Tirumala et~al.(2022)Tirumala, Markosyan, Zettlemoyer, and
+  Aghajanyan}]{tirumala2022memorization}
+Kushal Tirumala, Aram~H. Markosyan, Luke Zettlemoyer, and Armen Aghajanyan.
+  2022.
+\newblock \href {https://arxiv.org/abs/2205.10770} {Memorization without
+  overfitting: Analyzing the training dynamics of large language models}.
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}.
+
+\bibitem[{van Miltenburg et~al.(2021)van Miltenburg, van~der Lee, and
+  Krahmer}]{vanmiltenburg2021preregistering}
+Emiel van Miltenburg, Chris van~der Lee, and Emiel Krahmer. 2021.
+\newblock \href {https://aclanthology.org/2021.naacl-main.51/} {Preregistering
+  {NLP} research}.
+\newblock In \emph{Proceedings of the 2021 Conference of the North American
+  Chapter of the Association for Computational Linguistics (NAACL)}, pages
+  613--623.
+
+\bibitem[{Wei et~al.(2026)Wei, Godbole, Khan, Wang, Zhu, Flemings, Kashyap,
+  Gummadi, Neiswanger, and Jia}]{wei2026hubble}
+Johnny Tian-Zheng Wei, Ameya Godbole, Mohammad~Aflah Khan, Ryan Wang, Xiaoyuan
+  Zhu, James Flemings, Nitya Kashyap, Krishna~P. Gummadi, Willie Neiswanger,
+  and Robin Jia. 2026.
+\newblock \href {https://arxiv.org/abs/2510.19811} {Hubble: a model suite to
+  advance the study of {LLM} memorization}.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}.
+
+\bibitem[{Zhang et~al.(2017)Zhang, Bengio, Hardt, Recht, and
+  Vinyals}]{zhang2017rethinking}
+Chiyuan Zhang, Samy Bengio, Moritz Hardt, Benjamin Recht, and Oriol Vinyals.
+  2017.
+\newblock \href {https://arxiv.org/abs/1611.03530} {Understanding deep learning
+  requires rethinking generalization}.
+\newblock In \emph{International Conference on Learning Representations
+  (ICLR)}.
+
+\bibitem[{Zhang et~al.(2023)Zhang, Ippolito, Lee, Jagielski, Tram{\`e}r, and
+  Carlini}]{zhang2023counterfactual}
+Chiyuan Zhang, Daphne Ippolito, Katherine Lee, Matthew Jagielski, Florian
+  Tram{\`e}r, and Nicholas Carlini. 2023.
+\newblock \href {https://arxiv.org/abs/2112.12938} {Counterfactual memorization
+  in neural language models}.
+\newblock In \emph{Advances in Neural Information Processing Systems
+  (NeurIPS)}.
+
+\bibitem[{Zucchet et~al.(2025)Zucchet, Bornschein, Chan, Lampinen, Pascanu, and
+  De}]{zucchet2025facts}
+Nicolas Zucchet, J{\"o}rg Bornschein, Stephanie Chan, Andrew Lampinen, Razvan
+  Pascanu, and Soham De. 2025.
+\newblock \href {https://arxiv.org/abs/2503.21676} {How do language models
+  learn facts? dynamics, curricula and hallucinations}.
+\newblock In \emph{Conference on Language Modeling (COLM)}.
+
+\end{thebibliography}

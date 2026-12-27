@@ -1,0 +1,11 @@
+\begin{abstract}
+When a language model memorizes data that has no learnable pattern, such as random strings or facts it cannot infer, does that memorization make held-out performance degrade, or does it only happen at the same time?
+Timing cannot answer this: in our runs, whether patternless data is memorized before or after the validation optimum depends on how often it is repeated.
+We therefore test causation with a removal test: we branch training from the same saved state, remove the patternless data, and compare the degradation with the run that keeps it.
+In preregistered experiments with a small GPT-NeoX model, noise of up to 30\% of the training tokens does not move the validation optimum, and removing it mid-training keeps the degradation within the equivalence margin in all 12 conditions, while the same test detects a large effect in a noisy-label positive control.
+Both conclusions hold under all preregistered sensitivity analyses.
+Fine-tuning is different: when real models are fine-tuned on facts they do not know, removing those examples mid-training recovers 92\% to 102\% of the accuracy lost on known facts (78\% to 84\% in a second model family), and a control shows that the recovery comes from the removal itself.
+Loss-based statistics, however, classify this change as negligible.
+The fine-tuning result holds for an instruction-tuned model, a 6$\times$ larger model and a second QA dataset, and the pretraining result holds on web text.
+A preregistered out-of-sample prediction of the dose at which memorization crosses the optimum missed its 90\% interval in both held-out conditions, but was within a factor of 2.
+\end{abstract}

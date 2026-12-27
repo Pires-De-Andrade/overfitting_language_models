@@ -239,8 +239,8 @@ def exp_B(df: pd.DataFrame) -> list[dict]:
     if not len(b):
         return []
     R, pv = [], []
-    for (rho, d, eb), g in b.groupby(["rho", "doses", "off_from"]):
-        src = a[(a.tipo == "tokens") & (a.rho == rho) & (a.doses == d)].set_index("seed")
+    for (tipo, rho, d, eb), g in b.groupby(["tipo", "rho", "doses", "off_from"]):
+        src = a[(a.tipo == tipo) & (a.rho == rho) & (a.doses == d)].set_index("seed")
         br = g.set_index("seed")
         lg = paired(np.log10(br.G.clip(lower=1e-6)), np.log10(src.G.clip(lower=1e-6)))
         lt = paired(np.log10(br.t_val.astype(float)), np.log10(src.t_val.astype(float)))
@@ -249,7 +249,8 @@ def exp_B(df: pd.DataFrame) -> list[dict]:
         common = br.index.intersection(src.index)
         diff = (np.log10(br.G.clip(lower=1e-6)) - np.log10(src.G.clip(lower=1e-6))).loc[common].dropna()
         p = float(stats.ttest_1samp(diff, 0).pvalue) if len(diff) >= 2 else float("nan")
-        row = {"teste": f"B1 log10(G sem ruído / G com ruído): ρ = {rho:.0%}, d = {d}, remoção na época {eb:g}",
+        qual = "" if tipo == "tokens" else f"{tipo}, "
+        row = {"teste": f"B1 log10(G sem ruído / G com ruído): {qual}ρ = {rho:.0%}, d = {d}, remoção na época {eb:g}",
                "n": lg[3], "estimativa": lg[0], "ic90": (lg[1], lg[2]), "p": p,
                "decisao": {"equivalente": "remover não muda a degradação", "diferente": "remover muda a degradação",
                            "inconclusivo": "inconclusivo"}[tost_verdict(lg[1], lg[2])] if lg[3] >= 2 else "",
@@ -630,6 +631,23 @@ def exp_W() -> list[dict]:
     return R
 
 
+def exp_BX() -> list[dict]:
+    """B-X (exploratório; docs/desvios_v2.md): o B1 com remoção na época 4 em mais dois cenários, com as mesmas
+    análises e regras do B1. B85: o modelo de 85M (LR da regra registrada), tokens, ρ = 1% e 10%, d = 1 e 16.
+    BT: o modelo de 25M com os ruídos shuffled e bios, ρ = 10%, d = 1 e 16. A fonte de cada ramo é um run novo
+    com o mesmo desenho do A (guarda o estado da época 4)."""
+    R = []
+    for tag, nome in (("B85", "85M"), ("BT", "25M, outros ruídos")):
+        df = collect((f"{tag}_A", f"{tag}_B"))
+        if not len(df):
+            continue
+        df = df.assign(etapa=df.etapa.map({f"{tag}_A": "A", f"{tag}_B": "B"}))
+        for r in exp_B(df):
+            r["teste"] = f"B-X ({nome}) " + r["teste"]
+            R.append(r)
+    return R
+
+
 def c_lr_check() -> list[dict]:
     """C com o melhor LR do PX (CX, exploratório): t_val, PPL mínima e d* lado a lado com o C (mesmas seeds,
     mesmas células). Pergunta: a lei de dose depende de o LR ter ficado na borda da grade?"""
@@ -784,6 +802,7 @@ def report() -> dict:
          "F": exp_F(), "F, remoção das Unknown (adicional, fora do pré-registro)": exp_F_removal(),
          "B, medida de conhecimento (exploratório, pós-hoc)": exp_B_knowledge(df) if len(df) else [],
          "W, texto da web (exploratório)": exp_W(),
+         "B-X, remoção no pré-treino com 85M e outros ruídos (exploratório)": exp_BX(),
          "F2, segundo modelo no SFT real (exploratório)": exp_F("F2", "F2") + exp_F_removal("F2_B", "F2", "F2-B"),
          "FI, modelo de chat no SFT real (exploratório)": exp_F("FI", "FI") + exp_F_removal("FI_B", "FI", "FI-B"),
          "FL, modelo maior no SFT real (exploratório)": exp_F("FL", "FL") + exp_F_removal("FL_B", "FL", "FL-B"),

@@ -1,0 +1,34 @@
+\section*{Limitations}
+\label{sec:limitations}
+
+\paragraph{Scale and regime.}
+The controlled models have at most 300M parameters and are trained for many epochs on at most 80M tokens.
+The removal test in pretraining (B1 and W) used only the 25M model \todo{B-X: removal with the 85M model and with shuffled-story and biography noise is running}.
+Real-model SFT covers two model families and 0.5B to 3B parameters; the 3B model has only 3 seeds, and the second family recovers less (78\% to 84\%).
+The Pythia analysis (160M to 6.9B) is observational.
+Our conclusions may not hold for single-epoch pretraining at scale.
+
+\paragraph{What counts as noise.}
+The pretraining removal tests use random-token noise only.
+We did not test repeated natural text, which is the setting of \citet{hernandez2022repeated}, so our results do not refute their account for that case.
+
+\paragraph{Equivalence margin.}
+The margin $\varepsilon=\log_{10}1.5$ is coarse: the 20\% arm of the positive control falls inside it despite a 31\% effect (\S\ref{sec:control}).
+Our claim of decoupling therefore rests on effect sizes (at most about 7\% within every 90\% CI in pretraining, against 31\% to 44\% in the control), not on the verdicts alone; with the narrower registered margin $\log_{10}1.25$, the 20\% arm is \emph{different} and the primary B1 tests stay \emph{equivalent}.
+
+\paragraph{Sensitivity.}
+None of the eight registered sensitivity analyses (Appendix~\ref{app:sens}) changes A1, B1, D1, the signs of $\alpha$ and $\gamma$ in C1, or the dose effect in A4.
+The per-cell $r$ verdicts of A3 change in 9 of 10 cells, mainly with the per-example median, other thresholds or other margins, so the dose at which memorization moves from after to before the optimum depends on how memorization is defined, and we rely only on the direction.
+The sign of $\beta$ in C1 and the factor-of-2 criterion of D1 are also fragile, E1 moves between \emph{different} and \emph{inconclusive}, and the E-B verdicts change with the margin.
+
+\paragraph{Exploratory status.}
+The positive-control removal test (E-B), all SFT removal tests and their controls, the web-text replication and the SFT variations were added after the registration, and some of them after seeing related results.
+The primary measure of E-B was changed twice: from $G$ to the mean validation loss after removal when one branch had finished, and then to the median after five branches had finished.
+The knowledge measure for B1 is post hoc.
+Appendix~\ref{app:deviations} lists every change with its date.
+
+\paragraph{Design choices.}
+In the controlled runs, the LR chosen by the registered pilot rule was at the edge of the grid for every size; an exploratory extension found the best LR 2 to 4 times higher, with a minimum perplexity 1.2\% to 3.0\% lower, and $\dstar$ moved by up to a factor of 1.7 with that LR.
+Experiments A and B use the registered LR of $8\times10^{-4}$ for the 25M model, whose pilot perplexity is 4\% above that of the best LR we found (5.972 against 5.729).
+In SFT, $\tval$ is chosen on the test questions, as registered, so $r$ and the drop from $\tval$ use the same split; the removal results compare final checkpoints and do not depend on $\tval$.
+All data are in English.

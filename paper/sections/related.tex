@@ -1,0 +1,22 @@
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Memorization and generalization.}
+Deep networks fit simple patterns before noise \citep{arpit2017closer} and can fit random labels outright \citep{zhang2017rethinking}; with noisy labels, an early-learning phase precedes memorization of the mislabeled examples \citep{liu2020early}, and pretrained encoders fine-tuned on noisy labels go through a similar sequence \citep{tanzer2022memorisation}.
+In LMs, memorization grows with model size, duplication and context \citep{carlini2023quantifying,kandpal2022dedup,lee2022dedup}, is partly predictable across training \citep{biderman2023emergent,prashanth2025recite}, and can be defined counterfactually \citep{zhang2023counterfactual} or estimated causally from checkpoints \citep{lesci2024causal}.
+Closest to our question are the timing observations of \citet{carlini2019secret}, \citet{tirumala2022memorization} and \citet{slack2025early} (\S\ref{sec:intro}); we show that which of them holds depends on dose, and we test causation with an intervention rather than co-occurrence. \citet{lesci2024causal} and \citet{zhang2023counterfactual} estimate the causal effect of training on an example on \emph{that} example; our outcome is held-out performance.
+
+\paragraph{Repetition and dose.}
+Repeating a small fraction of the data can cause double descent and large damage, which \citet{hernandez2022repeated} attribute to memorizing the repeated subset without testing it by intervention.
+Our removal test addresses this kind of claim for patternless data, and finds no effect in pretraining; it does not cover repeated natural text.
+Controlled insertions show that verbatim memorization needs repeated exposure \citep{huang2024verbatim}, that memorization depends on frequency relative to corpus size and fades when insertions stop \citep{wei2026hubble,jagielski2023forgetting}, and that factual knowledge is forgotten as a power law of training steps \citep{chang2024acquire}; larger models need fewer repetitions \citep{tirumala2022memorization,nguyen2026metamemorization}.
+\citet{huang2024verbatim} also branch from a shared checkpoint, but they inject sequences and measure memorization; we remove them and measure validation.
+Our dose law is consistent with these findings ($\alpha\approx1$ and $\gamma>0$; $\beta>0$ is not robust); what it adds is the critical dose at which memorization crosses the validation optimum and a preregistered out-of-sample test of it.
+
+\paragraph{New knowledge in fine-tuning.}
+Unknown facts are fitted slowly and increase hallucination \citep{gekhman2024finetuning}; the damage appears as they are learned \citep{kaplan2026finetuning}, depends on how unfamiliar the examples are \citep{kang2025unfamiliar}, and shrinks when Known examples are added late in training \citep{dang2026knownpatch}.
+\citet{gekhman2024finetuning} filter Unknown examples before training and \citet{dang2026knownpatch} add Known examples without removing Unknown ones; we remove Unknown examples mid-training from the same state, isolate removal from the extra Known data (FBD), and show that loss-based statistics miss the recovery, extending to SFT the observation that loss tracks knowledge poorly \citep{mousavi2026loss,liao2025forgetting}.
+
+\paragraph{Preregistration.}
+Preregistration has been proposed for NLP \citep{vanmiltenburg2021preregistering,sogaard2023preregistration} but remains rare \citep{reuver2024preregistered}.
+We follow its practice of separating confirmatory from exploratory analyses and reporting every deviation.

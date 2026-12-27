@@ -38,6 +38,7 @@ Uso (CPU, de qualquer nó):
   python -m memgen.plan_v2 extra W         mundo com texto da web e o núcleo do A e do B nele (exploratório)
   python -m memgen.plan_v2 extra FI FL F-pythia-big   modelo de chat, modelo maior e Pythia maior (exploratório)
   python -m memgen.plan_v2 extra FQ        PopQA no SFT real (exploratório)
+  python -m memgen.plan_v2 extra B-X       o B1 com 85M e com os ruídos shuffled e bios (exploratório)
   python -m memgen.plan_v2 extra F-BD      controle do F-B com a mesma dose de Known (exploratório)
   python -m memgen.plan_v2 status          resumo da fila por etapa
   python -m memgen.plan_v2 retry <prefixo>  devolve à fila as tarefas que falharam
@@ -86,6 +87,9 @@ LR_EXT = (2, 4)                                           # piloto estendido: m�
 C_LRX = {"25M": 6.4e-3, "85M": 4e-3, "300M": 1.6e-3}       # melhor PPL mínima média do PX (grade + extensão)
 WEB_CFG = "configs/pretrain_web.yaml"                     # Exp. W: o mesmo pré-treino com texto da web
 W_RHOS, W_DOSES, W_BRANCH, W_B_RHO = (0.10, 0.30), (1, 16), (4,), 0.10
+BX_BRANCH = 4                                             # o ramo primário do B (~0,5 × t_val)
+BX_85M = [(r, d) for r in (0.01, 0.10) for d in (1, 16)]   # as fontes do B, com 85M
+BX_KINDS, BX_RHO, BX_DOSES = ("shuffled", "bios"), 0.10, (1, 16)  # os outros ruídos do A, com 25M
 C_LRX_DATA = {"25M": (5_000_000, 20_000_000), "85M": (5_000_000, 20_000_000), "300M": (5_000_000,)}
 LR_TOL = 0.02                                             # regra da v1: maior LR a 2% da melhor PPL
 MEM_GB = {"6M": 8, "25M": 14, "85M": 32, "150M": 34, "300M": 40}
@@ -301,6 +305,24 @@ def plan_extra(which: set[str]) -> list[dict]:
                                 EPOCHS_C, "tokens", RHO_C, DOSES_C, deps=["S0_pytest"], order=int(-cost * 10) + s)
                     t.update(stage="CX", priority=PRIO["D"] - 10)  # abaixo do D, para não atrasá-lo
                     T.append(t)
+    if "B-X" in which:  # exploratório: o B1 (remoção na época 4) com 85M e com os ruídos shuffled e bios
+        lr85 = lr_choices()["85M"]["lr"]  # o LR do 85M pela regra registrada (o mesmo do C)
+        specs = [("B85", "85M", "tokens", r, d, lr85, PRIO["D"] - 4) for r, d in BX_85M]
+        specs += [("BT", BASE["size"], k, BX_RHO, d, BASE["lr"], PRIO["D"] - 5) for k in BX_KINDS for d in BX_DOSES]
+        for s in SEEDS:
+            for tag, size, kind, rho, d, lr, prio in specs:
+                tid = f"{tag}_{kind}_r{rho_tag(rho)}_d{d}_s{s}"
+                t = pt_task(tid, "A", f"runs/v2/{tag}_A", size, BASE["subset"], BASE["E"], lr, s, EPOCHS_A, kind,
+                            rho, (d,), save_state_at=(BX_BRANCH,), deps=["S0_pytest"], order=s * 100)
+                t.update(stage=tag, priority=prio)
+                bt = pt_task(f"{tag}_B_{kind}_r{rho_tag(rho)}_d{d}_off{BX_BRANCH}_s{s}", "B", f"runs/v2/{tag}_B",
+                             size, BASE["subset"], BASE["E"], lr, s, EPOCHS_A, kind, rho, (d,), off_from=BX_BRANCH,
+                             init_state=f"{t['run_dir']}/states/ep{BX_BRANCH:06.2f}.pt", deps=[tid], affinity=tid,
+                             order=s * 100)
+                bt.update(stage=tag, priority=prio + 1)  # o ramo antes de novas fontes: libera o estado mais cedo
+                T += [t, bt, {"id": f"{tag}_cleanup_{tid}", "stage": tag, "module": "memgen.plan_v2",
+                              "args": ["cleanup-states", t["run_dir"]], "run_dir": None, "mem_gb": 0,
+                              "deps": [bt["id"]], "affinity": tid, "priority": prio, "retries": 1}]
     if "W" in which:  # exploratório: o núcleo do A e do B com texto da web, mesmo modelo, LR e tokenizador
         prio = PRIO["D"] - 6
         T.append({"id": "W_world", "stage": "W", "module": "memgen.world", "args": ["configs/world_web.yaml"],

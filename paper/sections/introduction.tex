@@ -1,0 +1,42 @@
+\section{Introduction}
+\label{sec:intro}
+
+A common account of overfitting in language models (LMs) is that validation loss starts to rise when the model begins to fit the parts of its training data that carry no pattern it can generalize.
+\citet{hernandez2022repeated} attribute the damage caused by repeated data to the memorization of the repeated subset.
+Work on data-constrained, multi-epoch pretraining attributes the rise of validation loss after its minimum to memorization \citep{chen2026augmentation,shin2026randomtoken}.
+In fine-tuning, facts that the model does not already know are fitted late, and fitting them comes with more hallucination on facts it does know \citep{gekhman2024finetuning,kaplan2026finetuning}.
+These accounts rest mostly on co-occurrence in time: memorization and degradation are observed together.
+
+Co-occurrence is weak evidence, and the observations do not agree.
+\citet{carlini2019secret} found that the exposure of an inserted canary stops growing at the test-loss minimum.
+\citet{tirumala2022memorization} found that larger models memorize more before validation perplexity rises, and \citet{slack2025early} found that fine-tuned LLMs memorize before the validation optimum.
+We are not the first to relate the timing of memorization to the validation optimum; what we add is an intervention.
+We first show why timing alone is not enough: in our controlled runs, whether patternless data is memorized before or after the optimum depends on its dose (\S\ref{sec:dose}), and in a CIFAR-10 positive control, where label noise is known to hurt, the timing statistic did not behave as we had preregistered (\S\ref{sec:control}).
+
+We therefore ask a causal question: \emph{if the patternless data is removed mid-training, does the degradation change?}
+Our \emph{removal test} branches training at epoch $k$ from the exact saved state (weights and optimizer), drops the patternless data from then on, and compares the degradation of the branch with that of the run that keeps the data (Figure~\ref{fig:schematic}).
+The decision uses an equivalence test with a margin fixed before the data were collected.
+We apply the test in four settings: controlled pretraining on TinyStories, the same pretraining on web text, a CIFAR-10 positive control with noisy labels, and supervised fine-tuning (SFT) of real models in the design of \citet{gekhman2024finetuning}.
+The answer differs by setting, in the way a valid test should (Figure~\ref{fig:removal}).
+
+Our contributions are:
+\begin{itemize}
+\setlength\itemsep{0.15em}
+\item \textbf{A removal test with a positive control.}
+In controlled pretraining, injected noise of up to 30\% of the tokens does not move the validation optimum, and removing the noise mid-training changes the overfitting gap by less than 7\% in all 12 conditions (preregistered; robust to all registered sensitivity analyses).
+In the CIFAR-10 control, the same test finds a 31\% to 44\% lower validation loss and 19 to 32 points of test accuracy (exploratory).
+Memorizing noise and the onset of overfitting are decoupled in LM pretraining.
+\item \textbf{Removal in real fine-tuning, and a blind spot of the loss.}
+Removing unknown facts from SFT mid-training recovers 92\% to 102\% of the accuracy lost on known facts.
+A control shows that the recovery comes from the removal, not from extra training on known facts.
+Yet the loss-based statistics call the change negligible in all 9 conditions, so loss-based early stopping cannot see this damage.
+\item \textbf{Robustness across models and data.}
+The fine-tuning result replicates with an instruction-tuned model, a 6$\times$ larger model, PopQA and, with a lower recovery (78\% to 84\%), a second model family; the pretraining result replicates on FineWeb-Edu.
+The dose exponent in Pythia checkpoints from 160M to 6.9B parameters is close to the controlled one.
+\item \textbf{A preregistered out-of-sample test of a dose law.}
+The time to memorize scales as $d^{-0.96}$ with the dose $d$.
+Its prediction of the critical dose $\dstar$ missed the registered 90\% interval in both held-out conditions and was within a factor of 2 in both; we explain why the interval was too narrow.
+\end{itemize}
+
+All confirmatory tests, margins and decision rules were registered before the confirmatory runs \todo{anonymized OSF link}.
+We mark every analysis as registered or exploratory; Appendix~\ref{app:prereg} lists every deviation from the registration and reports the registered sensitivity analyses.

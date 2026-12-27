@@ -4,10 +4,10 @@
 [plano main track](plano_main_track.md) e do [pré-registro v2](preregistro_v2.md). Não muda nenhum teste
 registrado: muda a ordem, o calendário e os critérios de venue.*
 
-## 0.1 Estado em 26/12/2026, 11h
+## 0.1 Estado em 26/12/2026, 21h
 
-A computação andou mais rápido que o previsto: tudo o que foi registrado terminou, D incluído. Rodam ainda o F2
-(SmolLM2-1.7B) e o Pythia 6.9B, e o Pythia 2.8B está sendo refeito (o Hub serve pesos errados em 17 checkpoints).
+Toda a fila terminou (674 tarefas), incluindo o F2 e o Pythia 2.8B e 6.9B. O 2.8B foi refeito porque o Hub
+serve os pesos do modelo final em 17 checkpoints (ver desvios de 26/12).
 
 | Etapa | Runs | Estado | Terminou em |
 |---|---|---|---|
@@ -18,8 +18,8 @@ A computação andou mais rápido que o previsto: tudo o que foi registrado term
 | D_fit | 1 | Feito: `prereg/D_previsoes.json` (texto do OSF em `prereg/osf_registro_D_en.txt`) | 25/12 15h |
 | D | 10 | Feito (registrado no OSF em 25/12) | 26/12 0h |
 | CX, W, FI, FL, FQ | 25 + 46 + 31 + 16 + 31 | Feitos | 26/12 2h |
-| F2 (SmolLM2-1.7B) | 3 + 30 | Piloto feito (LR 1e-5); grade rodando | |
-| FP (Pythia 2.8B e 6.9B) | 2 | 2.8B sendo refeito; 6.9B rodando | |
+| F2 (SmolLM2-1.7B) | 3 + 30 | Feito (LR 1e-5 pelo piloto) | 26/12 12h45 |
+| FP (Pythia 2.8B e 6.9B) | 2 | Feito (2.8B refeito com os pesos certos) | 26/12 20h |
 | E e E-B | 15 + 30 | Feitos | 24/12 12h30 |
 | F (Pythia e SFT real) | 4 + 20 | Feitos | 24/12 19h |
 | F-B (remoção no SFT real) | 45 | Feito | 25/12 16h |
@@ -54,6 +54,16 @@ Resultados até aqui (`analysis_v2 report`; detalhes em `results/v2/`):
 - **FI, FL e FQ:** o padrão do F se repete no modelo de chat (r 0,47 a 0,61), no Qwen 3B (r 0,46 a 0,52, n = 3)
   e no PopQA (r 0,46 a 0,67). Tirar as Unknown na época 2 recupera 92% a 94% do dano (FI), 104% a 118% (FL) e
   86% a 111% (FQ).
+- **FP (Pythia 2.8B e 6.9B):** α = 0,92 [0,90; 0,94] e 0,88 [0,87; 0,89] (0,78 e 0,76 com previsibilidade). Na
+  série completa, 160M a 6.9B, o α cai devagar com o tamanho: 1,21, 1,01, 0,96, 0,97, 0,92 e 0,88. A EM final
+  bate com os escores oficiais em 86% a 93% das sequências, como esperado para o v1.
+- **F2 (SmolLM2-1.7B, outra família):** o padrão do F se repete: r = 0,28, 0,36 e 0,46 (25%, 50% e 75% de
+  Unknown) e queda nas Known do teste de 7, 13 e 16 pontos. Tirar as Unknown na época 2 recupera 78% e 84% do
+  dano (+7,9 e +13,8 pontos).
+- **Sensibilidades registradas (seção 5 do pré-registro; `results/v2/sensibilidade_v2.md`):** A1, B1, C (α e γ),
+  D e A4 (dose) não mudam em nenhuma das 8. Mudam: A3 em 9 das 10 células com veredito (sobretudo com a mediana
+  por exemplo, os limiares e ε; as sondas são esquecidas e reaprendidas ao longo do treino), β do C (limiar de
+  30% e primeiro acerto), E1 em parte e o E-B com ε diferente. No paper, o r por célula do A3 vai como frágil.
 - **PX:** em todos os tamanhos o melhor LR ficou 2× a 4× acima da grade. A PPL mínima é 1,2% a 3,0% menor
   que com o LR usado no C. Isso vai como limitação (ver [desvios_v2.md](desvios_v2.md)).
 

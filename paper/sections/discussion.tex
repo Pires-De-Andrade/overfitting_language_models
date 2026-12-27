@@ -1,0 +1,16 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{What the results show.}
+In LM pretraining, memorizing patternless data and the onset of overfitting are decoupled; in SFT, memorizing Unknown facts causes the damage to Known ones, and removal reverses most of it even after the damage has started.
+Timing alone could not have told these cases apart.
+
+\paragraph{Interpretation (not tested here).}
+Why would the same test give opposite answers?
+One reading is that random strings share nothing with the clean data, so the capacity they use (visible as a higher minimum perplexity) does not interact with how the model fits the stories, whereas Unknown questions share their format and relations with Known ones, so fitting them changes the mapping that answers the Known questions too.
+This would predict that patternless data that resembles the clean data more closely causes more damage in pretraining; our shuffled stories and random-attribute biographies are a first step in that direction, and neither moved $\tval$, but a direct test is future work.
+
+\paragraph{Practical implications.}
+For fine-tuning on factual data, early stopping on validation loss is not enough: in our runs it would not detect a loss of about 20 points on known facts, nor its recovery.
+Monitoring accuracy on held-out known facts, and removing examples the model does not know once they start to be fitted, are cheap and effective.
+For pretraining, our results argue against reading a rise of validation loss after its minimum as a sign that the model is memorizing noise: in our setting, the noise was memorized, but removing it did not change the rise.

@@ -1,0 +1,122 @@
+\section{Controlled pretraining}
+\label{sec:pretraining}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_removal.pdf}
+\caption{The removal test in every setting: branch minus kept run, paired by seed, mean and 90\% CI ($n=5$ seeds; $n=3$ for the 3B model).
+(a) Loss-based statistic: $\log_{10}$ ratio of the overfitting gap $G$ (pretraining: validation loss, the registered B1 statistic; SFT: test loss), and for CIFAR-10 the $\log_{10}$ ratio of the median validation loss after removal (the E-B measure, \S\ref{sec:control}). Gray band: $\pm\varepsilon$. (b) Held-out accuracy at the end of training: cloze accuracy on held-out templates of known people (pretraining, post hoc), exact match on Known test questions (SFT), and test accuracy (CIFAR-10).
+Removal at epoch 4 in pretraining and CIFAR-10, and at epoch 2 in SFT. In pretraining nothing moves; in SFT and CIFAR-10 accuracy recovers, but only the CIFAR-10 loss shows it.}
+\label{fig:removal}
+\end{figure*}
+
+We first ask whether the amount of noise moves $\tval$ (A), then when the noise is memorized (A, C), then whether removing it changes the degradation (B), and finally whether the same test detects a known effect (E).
+Table~\ref{tab:registered} summarizes the registered tests.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength\tabcolsep{2pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Test & Est. & 90\% CI & Decision \\
+\midrule
+A1 tokens & $-0.009$ & $[-0.019, 0.002]$ & equiv. \\
+A1 shuffled & $0.002$ & $[-0.011, 0.016]$ & equiv. \\
+A1 bios & $-0.048$ & $[-0.061, -0.034]$ & equiv. \\
+\midrule
+B1 $\rho=1\%$, $d=1$ & $-0.009$ & $[-0.021, 0.003]$ & equiv. \\
+B1 $\rho=1\%$, $d=16$ & $-0.001$ & $[-0.009, 0.008]$ & equiv. \\
+B1 $\rho=10\%$, $d=1$ & $-0.027$ & $[-0.032, -0.022]$ & equiv. \\
+B1 $\rho=10\%$, $d=16$ & $-0.011$ & $[-0.014, -0.009]$ & equiv. \\
+\midrule
+C1 $\alpha$ (dose) & $0.963$ & $[0.880, 1.047]^{a}$ & $>0$ \\
+C1 $\beta$ (data) & $0.119$ & $[0.048, 0.191]^{a}$ & $>0$ \\
+C1 $\gamma$ (size) & $0.526$ & $[0.464, 0.588]^{a}$ & $>0$ \\
+\midrule
+D1 25M/40M & $6.459$ & $[5.245, 5.525]^{b}$ & missed$^{c}$ \\
+D1 150M/20M & $2.216$ & $[3.414, 3.524]^{b}$ & missed$^{c}$ \\
+\midrule
+E1 20\% noise & $-1.041$ & $[-1.210, -0.872]$ & differ.$^{d}$ \\
+E1 40\% noise & $0.079$ & $[-0.544, 0.702]$ & inconcl.$^{d}$ \\
+\bottomrule
+\end{tabular}
+\caption{All registered confirmatory tests. A1: change in $\log_{10}\tval$ at $\rho=30\%$. B1: $\log_{10}(G_{\text{removed}}/G_{\text{kept}})$, removal at epoch 4. C1: dose-law exponents, all predicted $>0$. D1: observed $\dstar$ (25M model with 40M tokens; 150M with 20M). E1: $r$ with $\tval$ at the best validation accuracy. Decisions: equiv.\ = equivalent, differ.\ = different, inconcl.\ = inconclusive.
+$^{a}$95\% CI. $^{b}$Registered 90\% prediction interval (point predictions 5.38 and 3.47); missed = outside it. $^{c}$The secondary criterion (within a factor of 2) is met. $^{d}$The prediction was \emph{equivalent}.
+All decisions except C1 $\beta$ and E1 stay the same under the eight registered sensitivity analyses (Table~\ref{tab:sens}).}
+\label{tab:registered}
+\end{table}
+
+\subsection{Noise does not move the validation optimum}
+\label{sec:a1}
+
+Experiment A trains the 25M model on 5M tokens for 60 epochs (LR $8\times10^{-4}$) with each noise type at $\rho$ up to 30\% and $d\in\{1,16\}$ (also $d=4$ for random tokens), plus clean runs: 140 runs in total.
+The registered test A1 fits a mixed model $\log_{10}\tval\sim\rho+(1\mid\text{seed})$ per noise type and reports the change at $\rho=30\%$.
+All three types are \emph{equivalent}: $-0.009$ $[-0.019, 0.002]$ for random tokens, $0.002$ $[-0.011, 0.016]$ for shuffled stories and $-0.048$ $[-0.061, -0.034]$ for random-attribute biographies (Table~\ref{tab:registered}).
+The last slope is different from zero ($p_{\text{Holm}}<0.001$), but it corresponds to a $\tval$ about 10\% earlier, inside the margin.
+All three verdicts hold under every registered sensitivity analysis (Appendix~\ref{app:sens}).
+For scale, $\tval$ is 8.75 epochs in all five clean runs and stays between 7.75 and 11 epochs in every noisy run.
+Noise does change the level of the curve: the minimum validation perplexity is about 6\% higher at $\rho=30\%$ with random tokens ($\Delta\log_{10}=0.027$ $[0.021, 0.034]$) and shuffled stories ($0.024$ $[0.013, 0.034]$), and unchanged with biographies ($-0.001$ $[-0.004, 0.002]$).
+So 30\% noise costs capacity but does not change \emph{when} overfitting starts (Appendix Figure~\ref{fig:tval}).
+
+\subsection{When the noise is memorized depends on dose}
+\label{sec:dose}
+
+The time of memorization is dominated by repetition.
+A per-example Cox model (A4, descriptive) gives hazard ratios per doubling of $d$ of 2.52 for random tokens, 2.31 for shuffled stories and 1.75 for biographies.
+At $\rho\geq10\%$ (A3), biographies seen once per epoch are memorized after the optimum ($r=0.220$ and $0.441$ at $\rho=10\%$ and $30\%$), while every noise type seen 16 times per epoch is memorized before it ($r$ from $-0.278$ to $-0.475$; all \emph{different} from 0).
+These per-cell verdicts are fragile: 9 of the 10 cells change under at least one registered sensitivity analysis, mostly with other thresholds or margins or with the per-example median, which counts a probe only once it stays memorized; since many probes are forgotten and relearned, it gives $r$ near zero or positive at $d=16$ for random tokens and shuffled stories (Appendix~\ref{app:sens}).
+What holds under every definition is the direction: more copies are memorized earlier (A4 and the sign of $\alpha$ in C1), and $r>0$ at $d=1$ wherever it can be estimated.
+
+Experiment C (60 runs) crosses four model sizes with 5M, 20M and 80M tokens of data, at $\rho=1\%$ with four dose levels in each run, for 30 epochs, with the LR of each size chosen by the registered pilot rule.
+Figure~\ref{fig:dose} shows the same picture in every condition: $r$ falls with dose, is positive at $d=1$ wherever the level is memorized within the budget, and is negative at $d=16$ everywhere.
+Whether patternless data is memorized before or after the onset of overfitting is therefore not a fixed property of the data: it depends on repetition.
+This is consistent with both the report that memorization follows the optimum \citep{carlini2019secret} and the reports that it precedes it \citep{tirumala2022memorization,slack2025early}.
+So $r$ alone cannot tell whether memorization causes the degradation; the next test addresses this.
+
+\subsection{Removing the noise does not change the degradation}
+\label{sec:b1}
+
+Experiment B branches the random-token runs with $\rho\in\{1\%,10\%\}$ and $d\in\{1,16\}$ at epochs 2, 4 and 8 and continues without noise up to epoch 60 (60 branches).
+In the four registered primary tests (removal at epoch 4), the change in the overfitting gap is \emph{equivalent} to zero (Table~\ref{tab:registered}), and so are the eight secondary tests at epochs 2 and 8 (Figure~\ref{fig:removal}a and Appendix Table~\ref{tab:b1full}).
+Two primary effects differ from zero but are small: with $\rho=10\%$, removal shrinks $G$ by about 6\% at $d=1$ ($p_{\text{Holm}}=0.0014$) and 2.5\% at $d=16$ ($p_{\text{Holm}}=0.0022$); across all 12 tests, the lowest 90\% CI bound is $-0.032$, a $G$ about 7\% smaller.
+A post hoc knowledge measure tells the same story (Figure~\ref{fig:removal}b): removing the noise changes the cloze accuracy on held-out templates of known people by $-1.1$ to $+0.1$ points at epoch 4.
+In pretraining, the model memorizes the noise (\S\ref{sec:dose}), but that is not what makes validation degrade.
+
+\subsection{The test detects a known effect}
+\label{sec:control}
+
+To check that the test has power, we ran it where memorizing noise is known to hurt: CIFAR-10 \citep{krizhevsky2009cifar} with 20\% and 40\% symmetric label noise, a ResNet-18 \citep{he2016resnet} without data augmentation, SGD with a constant LR, 100 epochs and 5 seeds \citep{arpit2017closer}.
+
+The registered timing test of this control (E1) did not come out as predicted: we predicted $r$ \emph{equivalent} to zero, but with $\tval$ at the best validation accuracy, $r=-1.041$ at 20\% noise (\emph{different}; the best accuracy comes about ten times after $\tmem$, with a late second descent of the validation loss) and $0.079$ $[-0.544, 0.702]$ at 40\% (\emph{inconclusive}), and no registered sensitivity analysis makes it \emph{equivalent}.
+With $\tval$ from UP$_2$ on the validation loss (the registered sensitivity analysis of E), $r=0.237$ and $0.307$: the same range as the LM conditions in which the noise is not causal.
+Timing therefore does not separate a causal case from a decoupled one.
+
+After seeing E and before running any branch, we added the removal test to the control (E-B, exploratory).
+Removing the noisy labels at epoch 4 lowers the median validation loss after removal by 31\% at 20\% noise ($-0.162$ $[-0.174, -0.151]$) and by 44\% at 40\% noise ($-0.251$ $[-0.261, -0.241]$), and raises final test accuracy by 18.9 and 32.1 points (Figure~\ref{fig:removal}).
+At 40\% the CI lies outside the margin (\emph{different}); at 20\% it lies just inside it, so our margin would call a 31\% effect \emph{equivalent}.
+The margin is coarse, so we do not lean on the B1 verdicts alone: the pretraining effects are 6 to 9 times smaller than the effects in the control, and with the narrower registered margin $\varepsilon=\log_{10}1.25$ the 20\% arm is \emph{different} while all four primary B1 tests stay \emph{equivalent}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_dose.pdf}
+\caption{Timing depends on dose. Left three panels (Experiment C): mean $r=\log_{10}(\tmem/\tval)$ over 5 seeds per model size, data size and dose; a missing point means that the level was not memorized within 30 epochs in any seed. Gray band: $\pm\varepsilon$. Right (Experiment D): registered 90\% prediction interval of $\dstar$ (black bar, at the point prediction), observed $\dstar$ (dot) and the factor-of-2 range of the secondary criterion (gray).}
+\label{fig:dose}
+\end{figure*}
+
+\subsection{A dose law and a preregistered prediction}
+\label{sec:law}
+
+The registered dose law (C1) is a censored log-normal accelerated failure time model fitted on one row per run and dose level: $\log\tmem=c-\alpha\log d+\beta\log N-\gamma\log P+\sigma\epsilon$, with data size $N$ and model size $P$.
+All three exponents are positive, as registered: $\alpha=0.963$, $\beta=0.119$ and $\gamma=0.526$ (Table~\ref{tab:registered}).
+With $\alpha$ close to 1, the time to memorize is roughly inversely proportional to the dose, so memorization needs a roughly fixed number of exposures \citep{huang2024verbatim,allenzhu2025capacity}, and larger models need fewer.
+The signs of $\alpha$ and $\gamma$ hold under every registered sensitivity analysis ($\alpha$ ranges from 0.599 to 1.148); the sign of $\beta$ does not, so we do not claim that more clean data delays memorization \citep{wei2026hubble}.
+The observed critical dose $\dstar$, at which the median $\tmem$ equals the median $\tval$, ranges from 1.8 (300M model) to 14.0 copies per epoch (6M model with 20M tokens); the 6M model with 80M tokens has none.
+
+Experiment D tested the law out of sample.
+After C, we fitted the law and a model of $\tval$, predicted $\dstar$ for two held-out conditions, and registered the predictions before running them: 5.38 for the 25M model with 40M tokens and 3.47 for a 150M model with 20M tokens.
+The observed values were 6.459 and 2.216 (Figure~\ref{fig:dose}, right).
+The registered primary criterion, the observed $\dstar$ inside the 90\% interval, was \textbf{not met} in either condition, under any sensitivity definition.
+The secondary criterion, an error of at most a factor of 2, was met in both (factors of 1.2 and 1.6), but not with the per-example median, nor with the 30\% threshold for 150M/20M.
+The interval was too narrow: a bootstrap of runs within each C condition reflects only seed variation (less than $\pm3\%$), not the error of the functional form, of extrapolating to a new model size, or of the LR, which moved $\dstar$ by up to a factor of 1.7 in an exploratory rerun of five C conditions with an LR 2 to 4 times higher (Appendix~\ref{app:extra}).
+The law gets the direction and the order of magnitude right, not the exact value.

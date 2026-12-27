@@ -1,0 +1,19 @@
+\section*{Ethics Statement}
+\label{sec:ethics}
+
+\paragraph{Risks.}
+Memorization of training data is a privacy concern.
+Our results imply that validation metrics do not reveal whether patternless data, such as unique identifiers, has been memorized: removing memorized noise left validation unchanged.
+Memorization should therefore be audited directly, not inferred from validation curves.
+We see no direct path from this work to misuse.
+
+\paragraph{Data and artifacts.}
+We use public datasets and models within their intended research use: TinyStories, FineWeb-Edu (ODC-By), EntityQuestions, PopQA, CIFAR-10, Qwen2.5, SmolLM2 and Pythia \todo{confirm and list the license of each dataset and model}.
+The synthetic biographies describe fictitious people; first and last names come from public-domain 1990 US Census name lists, and the attribute pools and sentence templates come from a public dataset released under Apache-2.0 \todo{cite the biography template dataset}.
+No human participants or annotators were involved.
+
+\paragraph{Compute.}
+Appendix~\ref{app:compute} reports the hardware and GPU time.
+
+\paragraph{Use of AI assistants.}
+\todo{Describe the use of AI assistants for writing and coding, as required by the ARR policy and the Responsible NLP checklist (item E1), and add the details to the Acknowledgments of the final version.}

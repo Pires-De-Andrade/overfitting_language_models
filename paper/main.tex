@@ -1,0 +1,48 @@
+% ACL 2027 submission via ARR (January 2027 cycle). Long paper, anonymous review version.
+% Style files: acl.sty and acl_natbib.bst from github.com/acl-org/acl-style-files (unmodified).
+\documentclass[11pt]{article}
+
+% "review" gives the anonymous version with line numbers. Use "final" for the camera-ready.
+\usepackage[review]{acl}
+
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{multirow}
+
+% Visible placeholders for results that are still running or text the authors must supply.
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\tval}{t_{\mathrm{val}}}
+\newcommand{\tmem}{t_{\mathrm{mem}}}
+\newcommand{\dstar}{d^{*}}
+
+\title{When Does Memorizing Patternless Data Cause Overfitting?\\A Preregistered Removal Test in Language Models}
+
+\author{Anonymous ACL submission}
+
+\begin{document}
+\maketitle
+
+\input{sections/abstract}
+\input{sections/introduction}
+\input{sections/setup}
+\input{sections/pretraining}
+\input{sections/language}
+\input{sections/related}
+\input{sections/discussion}
+\input{sections/limitations}
+\input{sections/ethics}
+
+\bibliography{references}
+
+\appendix
+\input{sections/appendix}
+
+\end{document}
