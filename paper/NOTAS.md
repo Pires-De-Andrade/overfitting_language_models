@@ -118,7 +118,8 @@ de Neubig). Nada delas foi usado.
       repetir o texto nos Acknowledgments da versão final.
 - [x] Total de GPU-horas (apêndice C): 720 tarefas de GPU, 405 h de tarefa, 237 GPU-horas de ocupação em 4
       H100 de 80 GB, de 23/12 17:44 a 27/12 03:49. Fonte: `shared/queue/done/*.json` (minutes, end, gpu). Feito em 27/12.
-- [ ] Conferir os metadados das referências "added" (seção 6).
+- [x] Metadados das 53 referências conferidos em 27/12 (seção 6). Corrigido: SmolLM2 saiu no COLM 2025;
+      páginas acrescentadas em PopQA, EntityQuestions, ResNet e GPT-NeoX.
 - [ ] Responsible NLP Checklist: A1 = Limitations; A2 = Ethics (riscos); B = artefatos (Ethics e seções 2 e
       4; B3/B4: pessoas fictícias, sem dados pessoais); C1 a C4 = apêndices B e C, ICs de 90% e 5 sementes;
       D = não se aplica; E1 = Ethics, "Use of AI assistants".
@@ -319,6 +320,12 @@ local antes de enviar: `eldan2023tinystories`, `penedo2024fineweb`, `sciavolino2
 `mallen2023popqa`, `qwen2025qwen25`, `allal2025smollm2`, `biderman2023pythia`, `black2022gptneox`,
 `he2016resnet`, `krizhevsky2009cifar`, `schuirmann1987tost`, `lakens2017equivalence`,
 `loshchilov2019adamw`. As licenças da Ethics foram conferidas em 27/12 (seção 3).
+
+**Conferência de 27/12.** Todas as 53 entradas foram conferidas: título, autores e ano pelo arXiv (35 com
+identificador arXiv) ou pelo Crossref (DOIs da ACL Anthology, NeurIPS, CVPR, TACL e periódicos), e o local
+das entradas de 2024 a 2026 pelo OpenReview. `krizhevsky2009cifar` (relatório técnico) e
+`karev2025biographies` (API do Hugging Face) foram conferidas à parte. Diferenças achadas: SmolLM2 estava
+como arXiv e saiu no COLM 2025; faltavam páginas em 4 entradas. Nada mais mudou.
 
 
 ## B-X (27/12)

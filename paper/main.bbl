@@ -30,7 +30,7 @@ Devansh Arpit, Stanis{\l}aw Jastrz{\k{e}}bski, Nicolas Ballas, David Krueger,
 Loubna Ben~Allal, Anton Lozhkov, Elie Bakouch, et~al. 2025.
 \newblock \href {https://arxiv.org/abs/2502.02737} {{SmolLM2}: When smol goes
   big, data-centric training of a small language model}.
-\newblock \emph{arXiv preprint arXiv:2502.02737}.
+\newblock In \emph{Conference on Language Modeling (COLM)}.
 
 \bibitem[{Biderman et~al.(2023{\natexlab{a}})Biderman, Prashanth, Sutawika,
   Schoelkopf, Anthony, Purohit, and Raff}]{biderman2023emergent}
@@ -58,7 +58,7 @@ Sid Black, Stella Biderman, Eric Hallahan, et~al. 2022.
 \newblock \href {https://arxiv.org/abs/2204.06745} {{GPT-NeoX-20B}: An
   open-source autoregressive language model}.
 \newblock In \emph{Proceedings of BigScience Episode \#5, Workshop on
-  Challenges \& Perspectives in Creating Large Language Models}.
+  Challenges \& Perspectives in Creating Large Language Models}, pages 95--136.
 
 \bibitem[{Carlini et~al.(2023)Carlini, Ippolito, Jagielski, Lee, Tram{\`e}r,
   and Zhang}]{carlini2023quantifying}
@@ -121,7 +121,7 @@ Zorik Gekhman, Gal Yona, Roee Aharoni, Matan Eyal, Amir Feder, Roi Reichart,
 Kaiming He, Xiangyu Zhang, Shaoqing Ren, and Jian Sun. 2016.
 \newblock Deep residual learning for image recognition.
 \newblock In \emph{Proceedings of the IEEE Conference on Computer Vision and
-  Pattern Recognition (CVPR)}.
+  Pattern Recognition (CVPR)}, pages 770--778.
 
 \bibitem[{Hernandez et~al.(2022)Hernandez, Brown, Conerly, DasSarma, Drain,
   El-Showk, Elhage, Hatfield-Dodds, Henighan, Hume, Johnston, Mann, Olah,
@@ -235,7 +235,7 @@ Alex Mallen, Akari Asai, Victor Zhong, Rajarshi Das, Daniel Khashabi, and
   models: Investigating effectiveness of parametric and non-parametric
   memories}.
 \newblock In \emph{Proceedings of the 61st Annual Meeting of the Association
-  for Computational Linguistics (ACL)}.
+  for Computational Linguistics (ACL)}, pages 9802--9822.
 
 \bibitem[{Mousavi et~al.(2026)Mousavi, Alghisi, and Riccardi}]{mousavi2026loss}
 S.~M. Mousavi, S.~Alghisi, and G.~Riccardi. 2026.
@@ -307,7 +307,7 @@ Christopher Sciavolino, Zexuan Zhong, Jinhyuk Lee, and Danqi Chen. 2021.
 \newblock \href {https://arxiv.org/abs/2109.08535} {Simple entity-centric
   questions challenge dense retrievers}.
 \newblock In \emph{Proceedings of the 2021 Conference on Empirical Methods in
-  Natural Language Processing (EMNLP)}.
+  Natural Language Processing (EMNLP)}, pages 6138--6148.
 
 \bibitem[{Shin and Kim(2026)}]{shin2026randomtoken}
 W.~Shin and J.~Kim. 2026.
