@@ -32,7 +32,11 @@ The sign of $\beta$ changes, E1 moves between \emph{different} and \emph{inconcl
 
 \paragraph{Not reported.}
 The bootstrap CI of A4 was not computed: A4 is descriptive, its CI is already robust by run, and each replicate refits a Cox model on 25{,}000 to 70{,}000 rows.
-The B1 secondary analyses on the minimum perplexity and on the forgetting of probes after removal are not in this draft \todo{report them or state why not}.
+
+\paragraph{B1 secondary analyses.}
+Removal changes the minimum validation perplexity by at most about 4\% (paired $\Delta\log_{10}$ from $-0.017$ to $+0.003$ over the 12 removal conditions, 5 seeds each).
+The memorized noise is forgotten after removal: of the noise sequences the model reproduced exactly at the removal epoch (61\% to 97\% with $d=16$ at epochs 4 and 8; none at epoch 2 or with $d=1$), none is still reproduced at epoch 60 in the branches, against 98\% to 99\% in the runs that keep the noise.
+The model forgets the noise it memorized, and validation degrades in the same way.
 
 \begin{table*}[t]
 \centering
@@ -191,7 +195,8 @@ We select weight files by LFS hash and reject copies of the final model; the che
 All runs used NVIDIA H100 GPUs on a shared cluster, at most 4 at a time; small models shared a GPU with up to two other runs.
 From the first task (pilots included) to the end of C took about 45 hours of wall-clock time on 4 GPUs.
 Typical run times were 15 to 45 minutes for an A run, 26 to 32 minutes for a B branch, 46 to 449 minutes for a C run of the 300M model (depending on data size), about 10 minutes for a CIFAR-10 branch, about 8 minutes for a Qwen2.5-0.5B SFT run, and 26 to 148 minutes per Pythia size up to 1.4B.
-\todo{Total GPU-hours for all experiments, including F2, FL and FP.}
+In total, from 23 to 27 December 2026, the 720 GPU tasks of this paper (pilots, A to E, F and all exploratory additions) ran for 405 task-hours on 4 NVIDIA H100 80GB GPUs of one node; since tasks shared a GPU when memory allowed, the GPUs were busy for 237 GPU-hours.
+The largest parts were C (97 task-hours), A (65) and B-X (57). This excludes a discarded first run of Pythia-2.8B (about 5.5 hours; Appendix~\ref{app:deviations}) and the earlier exploratory study.
 
 \section{Additional results}
 \label{app:extra}

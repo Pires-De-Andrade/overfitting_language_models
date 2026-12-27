@@ -8,12 +8,12 @@ Memorization should therefore be audited directly, not inferred from validation 
 We see no direct path from this work to misuse.
 
 \paragraph{Data and artifacts.}
-We use public datasets and models within their intended research use: TinyStories, FineWeb-Edu (ODC-By), EntityQuestions, PopQA, CIFAR-10, Qwen2.5, SmolLM2 and Pythia \todo{confirm and list the license of each dataset and model}.
-The synthetic biographies describe fictitious people; first and last names come from public-domain 1990 US Census name lists, and the attribute pools and sentence templates come from a public dataset released under Apache-2.0 \todo{cite the biography template dataset}.
+We use public datasets and models within their intended research use. Datasets: TinyStories (CDLA-Sharing-1.0), FineWeb-Edu (ODC-By 1.0), EntityQuestions (MIT), PopQA (MIT, from its code repository) and CIFAR-10 (no license stated; distributed by its authors for research). Models: Qwen2.5-0.5B and Qwen2.5-0.5B-Instruct (Apache-2.0), Qwen2.5-3B (Qwen Research License, which allows non-commercial research use), SmolLM2-1.7B (Apache-2.0) and Pythia (Apache-2.0). The Pile sequences come from EleutherAI's Pythia data releases, which state no license; we use them only to measure memorization and do not redistribute them.
+The synthetic biographies describe fictitious people; first and last names come from public-domain 1990 US Census name lists, and the attribute pools and sentence templates come from the \texttt{biographies} dataset \citep{karev2025biographies}, released under Apache-2.0, following the design of \citet{zucchet2025facts}.
 No human participants or annotators were involved.
 
 \paragraph{Compute.}
 Appendix~\ref{app:compute} reports the hardware and GPU time.
 
 \paragraph{Use of AI assistants.}
-\todo{Describe the use of AI assistants for writing and coding, as required by the ARR policy and the Responsible NLP checklist (item E1), and add the details to the Acknowledgments of the final version.}
+We used an AI assistant (Claude, by Anthropic) to write and test code, to run and monitor the experiment queue, to run the analyses and to draft parts of the text, including this paper. The authors directed the work, checked the code, the numbers and the text, and take full responsibility for them.

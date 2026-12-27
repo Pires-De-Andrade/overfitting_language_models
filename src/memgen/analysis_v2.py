@@ -94,7 +94,7 @@ def run_dirs(etapa: str) -> list[Path]:
 
 
 def collect(etapas=("pilotA", "pilotLR", "A", "B", "C", "D")) -> pd.DataFrame:
-    rows = [summarize_v2(d) for et in etapas for d in run_dirs(et)]
+    rows = [summarize_v2(d) | {"dir": str(d)} for et in etapas for d in run_dirs(et)]
     return pd.DataFrame(rows)
 
 
@@ -261,6 +261,39 @@ def exp_B(df: pd.DataFrame) -> list[dict]:
             pv.append((row, p))
     for (row, _), padj in zip(pv, holm([p for _, p in pv])):
         row["extra"] += f"; p Holm {padj:.4f}"
+    return R
+
+
+def exp_B_secondary(df: pd.DataFrame) -> list[dict]:
+    """Secundárias registradas do B (pré-registro, seção B) que faltavam; a remoção nas épocas 2 e 8 e o Δlog10
+    t_val já estão no exp_B. (1) ΔPPL mínima pareada por seed: log10(PPL mín. do ramo / PPL mín. da origem).
+    (2) Esquecimento das sondas de ruído depois da remoção: das sondas acertadas (EM) na época da remoção, a
+    fração que continua acertada na última avaliação, no ramo (sem ruído) e na origem (com ruído)."""
+    a, b = df[df.etapa == "A"], df[df.etapa == "B"]
+    R = []
+    for (tipo, rho, d, eb), g in b.groupby(["tipo", "rho", "doses", "off_from"]):
+        src = a[(a.tipo == tipo) & (a.rho == rho) & (a.doses == d)].set_index("seed")
+        br = g.set_index("seed")
+        lp = paired(np.log10(br.ppl_min.astype(float)), np.log10(src.ppl_min.astype(float)))
+        k, mem0, ret_b, ret_s = f"em:ruido:d{d}", [], {}, {}
+        for seed in br.index.intersection(src.index):
+            pb = np.load(Path(br.loc[seed, "dir"]) / "per_example.npz")
+            ps = np.load(Path(src.loc[seed, "dir"]) / "per_example.npz")
+            m0 = ps[k][int(np.argmin(np.abs(ps["epocas"] - eb)))].astype(bool)
+            mem0.append(m0.mean())
+            if m0.any():
+                ret_b[seed] = pb[k][-1].astype(bool)[m0].mean()
+                ret_s[seed] = ps[k][-1].astype(bool)[m0].mean()
+        rb, rs = pd.Series(ret_b, dtype=float), pd.Series(ret_s, dtype=float)
+        dr = paired(rb, rs)
+        esq = (f"das acertadas, seguem acertadas no fim: ramo {rb.mean():.1%}, origem {rs.mean():.1%} "
+               f"(ramo − origem {dr[0]:+.3f} [{dr[1]:.3f}; {dr[2]:.3f}], n {dr[3]})") if len(rb) else \
+            "nenhuma sonda acertada na remoção"
+        qual = "" if tipo == "tokens" else f"{tipo}, "
+        R.append({"teste": f"B secundárias: {qual}ρ = {rho:.0%}, d = {d}, remoção na época {eb:g}", "n": lp[3],
+                  "estimativa": lp[0], "ic90": (lp[1], lp[2]), "decisao": "secundário",
+                  "extra": f"estimativa: Δlog10 PPL mín. (ramo − origem); sondas acertadas na remoção "
+                           f"{np.mean(mem0):.1%}; {esq}"})
     return R
 
 
@@ -796,7 +829,8 @@ def report() -> dict:
                 tempos.append(example_times(d))
     tempos = pd.concat(tempos, ignore_index=True) if tempos else pd.DataFrame()
     R = {"A": exp_A(df) if len(df) else [], "A4": exp_A_cox(tempos[tempos.rho > 0]) if len(tempos) else [],
-         "B": exp_B(df) if len(df) else [], "C": exp_C(df) if len(df) else [], "D": exp_D(df) if len(df) else [],
+         "B": exp_B(df) if len(df) else [],
+         "B, secundárias registradas (ΔPPL mínima e esquecimento das sondas)": exp_B_secondary(df) if len(df) else [], "C": exp_C(df) if len(df) else [], "D": exp_D(df) if len(df) else [],
          "E": exp_E(), "E, remoção (adicional, fora do pré-registro)": exp_E_removal(),
          "P, LR acima da grade (exploratório)": lr_extension(), "C com o LR do PX (exploratório)": c_lr_check(),
          "F": exp_F(), "F, remoção das Unknown (adicional, fora do pré-registro)": exp_F_removal(),

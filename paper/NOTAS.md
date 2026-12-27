@@ -100,23 +100,27 @@ de Neubig). Nada delas foi usado.
 
 ## 3. Checklist de envio (itens que dependem de nós)
 
-- [ ] Trocar cada `\todo{anonymized OSF link}` (introdução, setup, apêndice A) pelo link anonimizado do OSF.
-      Não usar o link público nem o conteúdo de `prereg/OSF_URL*`.
+- [x] Links do OSF: `main_submission.tex` (fora do git) põe o link anônimo do D; o registro principal vai como
+      cópia anonimizada no material suplementar. Feito em 26/12.
 - [ ] Código: link do Anonymous GitHub (ou zip no material suplementar), sem nomes no histórico.
 - [ ] Perfis do OpenReview completos e um autor qualificado para revisar (sustainable reviewing).
 - [x] Preencher F2, Pythia 2.8B e 6.9B (seção 4 e Limitations). Feito em 26/12.
 - [x] Reportar as análises de sensibilidade registradas (seção 5 do pré-registro): apêndice A.1. Feito em 26/12.
-- [ ] B-X (remoção com o modelo de 85M e com ruídos shuffled e bios, DV:37): está na fila. Quando sair, trocar o
-      `\todo` de Limitations ("Scale and regime") e rever "What counts as noise" e a seção 3.3.
-- [ ] Análises secundárias registradas do B1 (Δ PPL mínima e esquecimento das sondas depois da remoção, PR:75
-      e PR:76): não estão em `results/v2`; há um `\todo` no apêndice A.1.
-- [ ] Licenças de cada conjunto e modelo; citar o conjunto de templates das biografias.
-- [ ] Declarar o uso de assistentes de IA (checklist E1 e Ethics Statement).
-- [ ] Total de GPU-horas (apêndice C).
+- [x] B-X (remoção com o modelo de 85M e com ruídos shuffled e bios, DV:37): Tabela `tab:bx`. Feito em 27/12.
+- [x] Análises secundárias registradas do B1 (PR:75 e PR:76): `analysis_v2.exp_B_secondary`, seção "B,
+      secundárias registradas" de R; parágrafo no apêndice A.1 e frase na seção 3.3. Feito em 27/12.
+- [x] Licenças (conferidas em 27/12 na API do Hugging Face e no GitHub): TinyStories CDLA-Sharing-1.0,
+      FineWeb-Edu ODC-By, EntityQuestions MIT, PopQA MIT (repositório do código), CIFAR-10 sem licença,
+      Qwen2.5-0.5B e -Instruct Apache-2.0, Qwen2.5-3B Qwen Research License, SmolLM2 Apache-2.0, Pythia
+      Apache-2.0, amostras do Pile da EleutherAI sem licença declarada. Templates: `karev2025biographies`.
+- [ ] Uso de assistentes de IA: rascunho na Ethics. Os autores devem confirmar o texto e repeti-lo no item E1
+      e nos Acknowledgments da versão final.
+- [x] Total de GPU-horas (apêndice C): 720 tarefas de GPU, 405 h de tarefa, 237 GPU-horas de ocupação em 4
+      H100 de 80 GB, de 23/12 17:44 a 27/12 03:49. Fonte: `shared/queue/done/*.json` (minutes, end, gpu). Feito em 27/12.
 - [ ] Conferir os metadados das referências "added" (seção 6).
 - [ ] Responsible NLP Checklist: A1 = Limitations; A2 = Ethics (riscos); B = artefatos (Ethics e seções 2 e
       4; B3/B4: pessoas fictícias, sem dados pessoais); C1 a C4 = apêndices B e C, ICs de 90% e 5 sementes;
-      D = não se aplica; E1 = pendente.
+      D = não se aplica; E1 = Ethics, "Use of AI assistants".
 
 ## 4. Rastreabilidade: cada número do paper e sua fonte
 
@@ -304,7 +308,7 @@ partir da R:171 mudaram. As referências abaixo já usam a versão nova.
    memorização mais cedo) e no E1, não no ponto exato em que r troca de sinal. No SFT, t_val é escolhido no
    teste. A segunda família (SmolLM2-1.7B) recupera menos (78% a 84%). Novidade: sobreposição com Gekhman et
    al. (2024), Kaplan et al. (2026), KnownPatch (Dang et al., 2026) e Carlini et al. (2019).
-6. Análises secundárias registradas do B1 (Δ PPL mínima e esquecimento das sondas) ainda não reportadas.
+6. Análises secundárias registradas do B1: reportadas em 27/12 (apêndice A.1).
 
 ## 6. Referências a conferir
 
@@ -313,9 +317,18 @@ Entradas marcadas "nota" em `references.bib` vêm da seção 6 de `docs/nota_lit
 local antes de enviar: `eldan2023tinystories`, `penedo2024fineweb`, `sciavolino2021entityquestions`,
 `mallen2023popqa`, `qwen2025qwen25`, `allal2025smollm2`, `biderman2023pythia`, `black2022gptneox`,
 `he2016resnet`, `krizhevsky2009cifar`, `schuirmann1987tost`, `lakens2017equivalence`,
-`loshchilov2019adamw`. A licença ODC-By do FineWeb-Edu citada na Ethics também deve ser conferida.
+`loshchilov2019adamw`. As licenças da Ethics foram conferidas em 27/12 (seção 3).
 
 
 ## B-X (27/12)
 
 Números da Tabela `tab:bx` e da frase do B1 em `pretraining.tex`: seção "Exp. B-X" de `results/v2/resultados_v2.md` (8 linhas, todas "remover não muda a degradação"). O `\todo` do B-X em Limitations foi resolvido. Para caber nas 8 páginas, a tabela do apêndice não traz o Δlog10 t_val (está no relatório). O fim da Discussion é marcado por `\label{end:discussion}`: confira no `main.aux` que a página é 8.
+
+
+## Secundárias do B1, licenças e GPU-horas (27/12)
+
+ΔPPL mínima (apêndice A.1): R:69 a R:80, coluna "estimativa" (Δlog10 pareado ramo menos origem, de -0.017 a
++0.003; 10^0.017 = 1.04). Esquecimento das sondas: coluna "extra" das mesmas linhas (fração das sondas
+memorizadas na época da remoção que seguem memorizadas na última avaliação, ramo e origem). Para caber nas 8
+páginas, a frase nova da seção 3.3 entrou na última frase do parágrafo do B, e a Discussion perdeu a pergunta
+retórica do início de "Interpretation".

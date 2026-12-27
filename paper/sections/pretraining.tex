@@ -82,7 +82,7 @@ In the four registered primary tests (removal at epoch 4), the change in the ove
 Two primary effects differ from zero but are small: with $\rho=10\%$, removal shrinks $G$ by about 6\% at $d=1$ ($p_{\text{Holm}}=0.0014$) and 2.5\% at $d=16$ ($p_{\text{Holm}}=0.0022$); across all 12 tests, the lowest 90\% CI bound is $-0.032$, a $G$ about 7\% smaller.
 It also holds for the 85M model and for shuffled-story and biography noise (exploratory; Table~\ref{tab:bx}).
 A post hoc knowledge measure tells the same story (Figure~\ref{fig:removal}b): removing the noise changes the cloze accuracy on held-out templates of known people by $-1.1$ to $+0.1$ points at epoch 4.
-In pretraining, the model memorizes the noise (\S\ref{sec:dose}), but that is not what makes validation degrade.
+In pretraining, the model memorizes the noise (\S\ref{sec:dose}) and forgets all of it after removal (Appendix~\ref{app:sens}), but that is not what makes validation degrade.
 
 \subsection{The test detects a known effect}
 \label{sec:control}
