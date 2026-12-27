@@ -102,7 +102,11 @@ de Neubig). Nada delas foi usado.
 
 - [x] Links do OSF: `main_submission.tex` (fora do git) põe o link anônimo do D; o registro principal vai como
       cópia anonimizada no material suplementar. Feito em 26/12.
-- [ ] Código: link do Anonymous GitHub (ou zip no material suplementar), sem nomes no histórico.
+- [x] Código: repositório no Anonymous GitHub criado em 27/12, com vencimento em ~27/05/2027 e "Remove content".
+      O link fica só em `osf_links.tex` (fora do git) e aparece no rodapé `fn:osf` da versão de envio como
+      "anonymized repository" clicável (a URL inteira empurrava a Discussion para a página 9). O site trata os
+      termos como texto literal, não como regex: o e-mail do `.mailmap` precisa de termos próprios. Depois de
+      cada atualização do repositório, conferir de novo os arquivos anonimizados.
 - [ ] Perfis do OpenReview completos e um autor qualificado para revisar (sustainable reviewing).
 - [x] Preencher F2, Pythia 2.8B e 6.9B (seção 4 e Limitations). Feito em 26/12.
 - [x] Reportar as análises de sensibilidade registradas (seção 5 do pré-registro): apêndice A.1. Feito em 26/12.
