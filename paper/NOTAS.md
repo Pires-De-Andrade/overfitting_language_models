@@ -13,6 +13,15 @@ escrita usadas, a tabela que liga cada número do paper à sua fonte e o que fal
 
   ```
   srun --jobid=40036 --overlap -n1 --gres=gpu:0 bash -c 'export TECTONIC_CACHE_DIR=/raid/user_gustavosilva/tools/tectonic-cache XDG_CACHE_HOME=/raid/user_gustavosilva/tools/tectonic-cache; cd ~/overfitting_language_models/paper && /raid/user_gustavosilva/tools/tectonic --keep-logs --keep-intermediates main.tex'
+
+**Links do OSF (versão de envio).** O repositório é público, então os links anônimos do OSF não entram no git.
+Eles ficam em `paper/osf_links.tex` (só o do D, lido de `prereg/OSF_URL_D`), e a versão de envio é
+`paper/main_submission.tex`, que define `\withosf` e lê esse arquivo. Os dois estão em `.git/info/exclude`.
+Compile `main_submission.tex` com o mesmo comando acima para gerar `main_submission.pdf`, que é o PDF a enviar.
+O `main.pdf` do repositório sai com os links marcados como pendentes.
+
+**Registro principal (kpycd) não vai no envio.** Verificado em 26/12 pela API do OSF: os dois links são anônimos (`anonymous: True`, contribuidor sem nome), mas o texto registrado do kpycd traz o endereço do repositório no GitHub, que tem o sobrenome do dono, e um registro não pode ser editado. Por isso o paper só linka o D (79gbw, sem nada identificável; o único anexo é o `D_previsoes.json`) e o kpycd vai como cópia anônima no material suplementar: `paper/supplementary/preregistration_main_anonymized.txt` (texto registrado literal, só com a URL e o hash do commit trocados; fora do git). O link do kpycd entra na versão final.
+
   ```
 
 - Resultado (26/12, noite, depois de F2, Pythia 2.8B e 6.9B e das sensibilidades): 16 páginas, sem erros e

@@ -19,6 +19,13 @@
 
 % Visible placeholders for results that are still running or text the authors must supply.
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+% Links anônimos do OSF: só na versão de envio (main_submission.tex define \withosf e lê osf_links.tex,
+% os dois fora do git, porque o repositório é público). Sem eles, ficam marcados como pendentes.
+\ifdefined\withosf
+  \input{osf_links.tex}
+\else
+  \newcommand{\osfD}{\todo{anonymized OSF link, D predictions}}
+\fi
 \newcommand{\tval}{t_{\mathrm{val}}}
 \newcommand{\tmem}{t_{\mathrm{mem}}}
 \newcommand{\dstar}{d^{*}}
