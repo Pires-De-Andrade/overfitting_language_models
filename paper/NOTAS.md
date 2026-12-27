@@ -113,8 +113,9 @@ de Neubig). Nada delas foi usado.
       FineWeb-Edu ODC-By, EntityQuestions MIT, PopQA MIT (repositório do código), CIFAR-10 sem licença,
       Qwen2.5-0.5B e -Instruct Apache-2.0, Qwen2.5-3B Qwen Research License, SmolLM2 Apache-2.0, Pythia
       Apache-2.0, amostras do Pile da EleutherAI sem licença declarada. Templates: `karev2025biographies`.
-- [ ] Uso de assistentes de IA: rascunho na Ethics. Os autores devem confirmar o texto e repeti-lo no item E1
-      e nos Acknowledgments da versão final.
+- [x] Uso de assistentes de IA: texto da Ethics confirmado pelos autores em 27/12 (lista de usos completa;
+      código, números e texto conferidos). No envio, responder "Yes" no item E1 apontando para a Ethics, e
+      repetir o texto nos Acknowledgments da versão final.
 - [x] Total de GPU-horas (apêndice C): 720 tarefas de GPU, 405 h de tarefa, 237 GPU-horas de ocupação em 4
       H100 de 80 GB, de 23/12 17:44 a 27/12 03:49. Fonte: `shared/queue/done/*.json` (minutes, end, gpu). Feito em 27/12.
 - [ ] Conferir os metadados das referências "added" (seção 6).
